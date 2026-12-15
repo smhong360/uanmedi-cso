@@ -22,6 +22,7 @@ export interface Profile {
   name: string
   role: Role
   active: boolean
+  login_id: string | null
 }
 
 export interface Partner {

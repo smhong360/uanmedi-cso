@@ -8,7 +8,7 @@ interface Link {
 }
 
 export default function Users() {
-  const [form, setForm] = useState({ email: '', name: '', role: 'dealer' as Role, partnerIds: [] as string[] })
+  const [form, setForm] = useState({ email: '', loginId: '', name: '', role: 'dealer' as Role, partnerIds: [] as string[] })
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
 
@@ -25,19 +25,42 @@ export default function Users() {
     e.preventDefault()
     setErr('')
     setMsg('')
+    if (!form.email && !form.loginId) return setErr('이메일이나 아이디 중 하나는 꼭 넣어 주세요.')
     const { data: res, error } = await supabase.functions.invoke('create-user', { body: form })
     if (error || res?.error) return setErr(res?.error ?? errText(error))
     setMsg(
       `계정을 만들었습니다. 아래 내용을 본인에게 전달해 주세요 (이 화면을 벗어나면 다시 볼 수 없습니다).\n` +
-        `주소: ${window.location.origin}\n아이디: ${form.email}\n임시 비밀번호: ${res.password}\n로그인 후 왼쪽 아래 '비밀번호 변경'에서 바꿔 주세요.`,
+        `주소: ${window.location.origin}\n아이디: ${form.loginId || form.email}\n임시 비밀번호: ${res.password}\n로그인 후 왼쪽 아래 '비밀번호 변경'에서 바꿔 주세요.`,
     )
-    setForm({ email: '', name: '', role: 'dealer', partnerIds: [] })
+    setForm({ email: '', loginId: '', name: '', role: 'dealer', partnerIds: [] })
     void reload()
   }
 
   async function update(id: string, patch: Partial<Profile>) {
     const { error } = await supabase.from('profiles').update(patch).eq('id', id)
     if (error) setErr(errText(error))
+    void reload()
+  }
+
+  async function resetPassword(p: Profile) {
+    if (!window.confirm(`${p.name || p.login_id || p.email}의 임시 비밀번호를 새로 만들까요? 지금 비밀번호는 더 이상 쓸 수 없어요.`)) return
+    setErr('')
+    setMsg('')
+    const { data: res, error } = await supabase.functions.invoke('create-user', { body: { action: 'reset-password', userId: p.id } })
+    if (error || res?.error) return setErr(res?.error ?? errText(error))
+    setMsg(
+      `임시 비밀번호를 새로 만들었습니다. 본인에게 전달해 주세요 (이 화면을 벗어나면 다시 볼 수 없습니다).\n` +
+        `아이디: ${p.login_id || p.email}\n임시 비밀번호: ${res.password}`,
+    )
+  }
+
+  async function setLoginId(p: Profile, v: string) {
+    const id = v.trim().toLowerCase()
+    if (id === (p.login_id ?? '')) return
+    if (id && !/^[a-z0-9._-]{3,30}$/.test(id)) return setErr('아이디는 영문 소문자·숫자·. _ - 로 3~30자여야 합니다.')
+    const { error } = await supabase.from('profiles').update({ login_id: id || null }).eq('id', p.id)
+    if (error) return setErr(error.message.includes('unique') ? '이미 쓰고 있는 아이디입니다.' : errText(error))
+    setMsg('아이디를 저장했습니다.')
     void reload()
   }
 
@@ -60,8 +83,19 @@ export default function Users() {
       <form className="card" onSubmit={invite}>
         <h2 style={{ marginTop: 0 }}>사용자 만들기</h2>
         <div className="grid2">
-          <span className="muted">이메일 *</span>
-          <input type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+          <span className="muted">아이디</span>
+          <input
+            placeholder="영문 소문자·숫자 3~30자 (예: medical01)"
+            value={form.loginId}
+            onChange={(e) => setForm({ ...form, loginId: e.target.value.toLowerCase() })}
+          />
+          <span className="muted">이메일</span>
+          <input
+            type="email"
+            placeholder="없으면 비워 두세요 (비밀번호 찾기 메일은 못 받아요)"
+            value={form.email}
+            onChange={(e) => setForm({ ...form, email: e.target.value })}
+          />
           <span className="muted">이름</span>
           <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           <span className="muted">역할</span>
@@ -105,10 +139,12 @@ export default function Users() {
           <thead>
             <tr>
               <th>이름</th>
+              <th>아이디</th>
               <th>이메일</th>
               <th>역할</th>
               <th>담당업체</th>
               <th>사용</th>
+              <th />
             </tr>
           </thead>
           <tbody>
@@ -117,7 +153,15 @@ export default function Users() {
               return (
                 <tr key={p.id} className={p.active ? '' : 'archived'}>
                   <td>{p.name}</td>
-                  <td>{p.email}</td>
+                  <td>
+                    <input
+                      defaultValue={p.login_id ?? ''}
+                      placeholder="없음"
+                      style={{ width: 120 }}
+                      onBlur={(e) => setLoginId(p, e.target.value)}
+                    />
+                  </td>
+                  <td>{p.email.endsWith('@noemail.invalid') ? <span className="muted">(이메일 없음)</span> : p.email}</td>
                   <td>
                     <select value={p.role} onChange={(e) => update(p.id, { role: e.target.value as Role })}>
                       {(Object.keys(ROLE_LABEL) as Role[]).map((r) => (
@@ -138,6 +182,11 @@ export default function Users() {
                   </td>
                   <td>
                     <input type="checkbox" checked={p.active} onChange={(e) => update(p.id, { active: e.target.checked })} />
+                  </td>
+                  <td>
+                    <button className="secondary small" onClick={() => resetPassword(p)}>
+                      임시 비밀번호
+                    </button>
                   </td>
                 </tr>
               )

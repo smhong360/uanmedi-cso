@@ -1,6 +1,8 @@
-// 관리자만 호출 가능: 새 사용자를 임시 비밀번호로 만들고 역할·담당업체를 연결한다.
-// (메일 발송 설정 없이 쓸 수 있도록 초대 메일 대신 임시 비밀번호를 돌려준다. 관리자가 카톡 등으로 전달)
-// Supabase 대시보드 → Edge Functions → Deploy a new function → Via Editor, 이름 create-user 로 붙여 넣고 Deploy.
+// 관리자만 호출 가능.
+//  - 새 사용자 만들기: 임시 비밀번호를 돌려준다 (메일 발송 설정 없이 사용, 관리자가 카톡 등으로 전달)
+//    이메일 없이 아이디만으로도 만들 수 있다 (가짜 주소 아이디@noemail.invalid, 비밀번호 찾기 메일 불가)
+//  - action: 'reset-password' → 그 사용자의 임시 비밀번호 새로 만들기
+// Supabase 대시보드 → Edge Functions → create-user → Code 에 통째로 붙여 넣고 Deploy.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
 const cors = {
@@ -28,10 +30,29 @@ Deno.serve(async (req) => {
   const { data: who } = await admin.auth.getUser(token)
   if (!who?.user) return json({ error: '로그인이 필요합니다.' }, 401)
   const { data: me } = await admin.from('profiles').select('role, active').eq('id', who.user.id).maybeSingle()
-  if (!me || me.role !== 'admin' || !me.active) return json({ error: '관리자만 사용자를 만들 수 있습니다.' }, 403)
+  if (!me || me.role !== 'admin' || !me.active) return json({ error: '관리자만 할 수 있습니다.' }, 403)
 
-  const { email, name, role, partnerIds } = await req.json()
-  if (!email || !['admin', 'staff', 'dealer', 'viewer'].includes(role)) return json({ error: '이메일과 역할을 확인해 주세요.' }, 400)
+  const body = await req.json()
+
+  if (body.action === 'reset-password') {
+    if (!body.userId) return json({ error: '사용자를 골라 주세요.' }, 400)
+    const password = tempPassword()
+    const { error } = await admin.auth.admin.updateUserById(body.userId, { password })
+    if (error) return json({ error: error.message }, 400)
+    return json({ ok: true, password })
+  }
+
+  const { name, role, partnerIds } = body
+  const loginId = body.loginId ? String(body.loginId).trim().toLowerCase() : null
+  if (loginId && !/^[a-z0-9._-]{3,30}$/.test(loginId))
+    return json({ error: '아이디는 영문 소문자·숫자·. _ - 로 3~30자여야 합니다.' }, 400)
+  if (!['admin', 'staff', 'dealer', 'viewer'].includes(role)) return json({ error: '역할을 확인해 주세요.' }, 400)
+  const email = body.email ? String(body.email).trim() : loginId ? `${loginId}@noemail.invalid` : ''
+  if (!email) return json({ error: '이메일이나 아이디 중 하나는 꼭 넣어 주세요.' }, 400)
+  if (loginId) {
+    const { data: dup } = await admin.from('profiles').select('id').eq('login_id', loginId).maybeSingle()
+    if (dup) return json({ error: '이미 쓰고 있는 아이디입니다.' }, 400)
+  }
 
   const password = tempPassword()
   const { data, error } = await admin.auth.admin.createUser({
@@ -43,7 +64,8 @@ Deno.serve(async (req) => {
   if (error) return json({ error: error.message }, 400)
 
   const uid = data.user.id
-  await admin.from('profiles').upsert({ id: uid, email, name: name ?? '', role, active: true })
+  const up = await admin.from('profiles').upsert({ id: uid, email, name: name ?? '', role, active: true, login_id: loginId })
+  if (up.error) return json({ error: up.error.message }, 400)
   if (role === 'dealer' && Array.isArray(partnerIds) && partnerIds.length) {
     await admin.from('profile_partners').upsert(partnerIds.map((pid: string) => ({ profile_id: uid, partner_id: pid })))
   }

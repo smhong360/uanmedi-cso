@@ -12,13 +12,27 @@ export default function Login() {
     e.preventDefault()
     setBusy(true)
     setErr('')
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
+    const id = email.trim()
+    if (id.includes('@')) {
+      const { error } = await supabase.auth.signInWithPassword({ email: id, password })
+      setBusy(false)
+      if (error) setErr('이메일 또는 비밀번호가 맞지 않습니다.')
+      return
+    }
+    // 아이디 로그인: 서버에서 이메일을 찾아 로그인하고 세션만 받는다
+    const { data, error } = await supabase.functions.invoke('login-id', { body: { login_id: id, password } })
+    if (error || !data?.access_token) {
+      setBusy(false)
+      return setErr('아이디 또는 비밀번호가 맞지 않습니다.')
+    }
+    const r = await supabase.auth.setSession({ access_token: data.access_token, refresh_token: data.refresh_token })
     setBusy(false)
-    if (error) setErr('이메일 또는 비밀번호가 맞지 않습니다.')
+    if (r.error) setErr(errText(r.error))
   }
 
   async function reset() {
-    if (!email) return setErr('이메일을 먼저 입력해 주세요.')
+    if (!email.includes('@'))
+      return setErr('비밀번호 찾기 메일은 이메일로 가입한 계정만 받을 수 있어요. 이메일을 입력하거나, 아이디 계정은 관리자에게 임시 비밀번호를 요청해 주세요.')
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: `${window.location.origin}/set-password`,
     })
@@ -30,7 +44,7 @@ export default function Login() {
     <form className="center-box" onSubmit={login}>
       <h1>(보령)유안메디 CSO</h1>
       <div style={{ display: 'grid', gap: 8 }}>
-        <input type="email" placeholder="이메일" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <input placeholder="이메일 또는 아이디" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <input type="password" placeholder="비밀번호" value={password} onChange={(e) => setPassword(e.target.value)} required />
         <button disabled={busy}>로그인</button>
         <button type="button" className="link" onClick={reset}>

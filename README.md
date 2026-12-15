@@ -12,6 +12,7 @@
 1. Supabase → SQL Editor → New query → `setup_all.sql`(시트 자료가 들어 있어 저장소에는 없고 프로젝트 폴더 `cso-app/setup/`에 있음) 내용을 붙여 넣고 Run.
 2. Supabase → Authentication → Users → Add user → Create new user: 관리자 이메일·비밀번호, Auto Confirm 체크. **맨 처음 만든 사용자가 자동으로 관리자**가 된다.
 3. Supabase → Edge Functions → Deploy a new function → Via Editor: 이름 `create-user`, `supabase/functions/create-user/index.ts` 내용을 붙여 넣고 Deploy. (프로그램의 '사용자·권한' 화면에서 계정을 만들 때 쓰인다.)
+4. 같은 방법으로 이름 `login-id`, `supabase/functions/login-id/index.ts` 를 Deploy. 함수 설정에서 **Verify JWT(Enforce JWT verification)를 끈다** (로그인 전에 부르는 기능). 아이디로 로그인할 때 쓰인다.
 4. Cloudflare Pages → 이 GitHub 저장소 연결 → 빌드 명령 `npm run build`, 출력 폴더 `dist`.
 5. Supabase → Authentication → URL Configuration → Site URL 에 배포된 주소를 넣는다.
 
