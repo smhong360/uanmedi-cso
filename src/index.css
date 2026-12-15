@@ -48,6 +48,8 @@ button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid
 button.secondary { background: #fff; color: var(--brand); }
 button.link { border: none; background: none; color: var(--brand); padding: 0; }
 button:disabled { opacity: 0.5; cursor: default; }
+button.small { padding: 2px 8px; font-size: 12px; }
+.badge + .badge, td .badge { margin-left: 4px; }
 
 table { border-collapse: collapse; width: 100%; background: #fff; }
 th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; font-size: 13px; vertical-align: top; }

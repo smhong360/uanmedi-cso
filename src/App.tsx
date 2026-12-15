@@ -14,6 +14,9 @@ import StatEntry from './pages/StatEntry'
 import Missing from './pages/Missing'
 import MyStats from './pages/MyStats'
 import Audit from './pages/Audit'
+import Filtering from './pages/Filtering'
+import Boryung from './pages/Boryung'
+import MySubmitted from './pages/MySubmitted'
 
 interface MenuItem {
   to: string
@@ -33,13 +36,22 @@ const MENU: { group: string; items: MenuItem[] }[] = [
     ],
   },
   { group: '02 제품리스트', items: [{ to: '/products', label: '제품·요율표', show: 'all' }] },
+  { group: '03 필터링', items: [{ to: '/filtering', label: '거래처 필터링', show: 'all' }] },
   {
     group: '04 월별통계',
     items: [
       { to: '/photos', label: '통계 사진', show: 'all' },
       { to: '/entry', label: '통계 입력·검수', show: 'internal' },
       { to: '/my-stats', label: '내 통계', show: 'dealer' },
+      { to: '/my-stats', label: '통계 보기 (전체)', show: 'internal' },
       { to: '/missing', label: '마감·미제출처', show: 'all' },
+    ],
+  },
+  {
+    group: '05 보령제출',
+    items: [
+      { to: '/boryung', label: '보령 제출', show: 'internal' },
+      { to: '/submitted', label: '보령 제출현황', show: 'all' },
     ],
   },
   { group: '기록', items: [{ to: '/audit', label: '변경 기록', show: 'admin' }] },
@@ -133,7 +145,10 @@ export default function App() {
           <Route path="/missing" element={<Missing />} />
           {!auth.isDealer && <Route path="/partners" element={<Partners />} />}
           {!auth.isDealer && <Route path="/entry" element={<StatEntry />} />}
-          {auth.isDealer && <Route path="/my-stats" element={<MyStats />} />}
+          <Route path="/my-stats" element={<MyStats />} />
+          <Route path="/filtering" element={<Filtering />} />
+          <Route path="/submitted" element={<MySubmitted />} />
+          {!auth.isDealer && <Route path="/boryung" element={<Boryung />} />}
           {auth.isAdmin && <Route path="/users" element={<Users />} />}
           {auth.isAdmin && <Route path="/audit" element={<Audit />} />}
           <Route path="/set-password" element={<SetPassword />} />
