@@ -25,6 +25,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [myPartners, setMyPartners] = useState<Partner[]>([])
 
   async function load(s: Session | null) {
+    // 권한 정보를 다 읽기 전에 '권한 없음' 화면이 잠깐 보이지 않도록, 읽는 동안은 로딩 상태로 둔다
+    if (s) setLoading(true)
     setSession(s)
     if (!s) {
       setProfile(null)
@@ -49,8 +51,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => load(data.session))
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {
-      void load(s)
+    const { data: sub } = supabase.auth.onAuthStateChange((e, s) => {
+      if (e === 'TOKEN_REFRESHED' || e === 'INITIAL_SESSION') {
+        setSession(s)
+        return
+      }
+      // supabase 콜백 안에서 바로 요청하면 멈출 수 있어 한 박자 뒤에 읽는다
+      setTimeout(() => void load(s), 0)
     })
     return () => sub.subscription.unsubscribe()
   }, [])
