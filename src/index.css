@@ -65,3 +65,12 @@ tr.archived td { color: var(--muted); text-decoration: line-through; }
 .msg.error { background: #fdecec; color: var(--bad); }
 .split { display: grid; grid-template-columns: minmax(300px, 1fr) 1.4fr; gap: 16px; align-items: start; }
 .split img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+
+@media print {
+  .sidebar, .no-print { display: none !important; }
+  .layout { display: block; }
+  .content { padding: 0; }
+  .card { border: none; box-shadow: none; padding: 0; margin-bottom: 12px; }
+  body { background: #fff; }
+  input { border: none; }
+}

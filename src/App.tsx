@@ -17,6 +17,7 @@ import Audit from './pages/Audit'
 import Filtering from './pages/Filtering'
 import Boryung from './pages/Boryung'
 import MySubmitted from './pages/MySubmitted'
+import Settlements, { SettlementDetail } from './pages/Settlements'
 
 interface MenuItem {
   to: string
@@ -52,6 +53,13 @@ const MENU: { group: string; items: MenuItem[] }[] = [
     items: [
       { to: '/boryung', label: '보령 제출', show: 'internal' },
       { to: '/submitted', label: '보령 제출현황', show: 'all' },
+    ],
+  },
+  {
+    group: '06 정산',
+    items: [
+      { to: '/settlements', label: '정산서', show: 'internal' },
+      { to: '/settlements', label: '내 정산서·계산서', show: 'dealer' },
     ],
   },
   { group: '기록', items: [{ to: '/audit', label: '변경 기록', show: 'admin' }] },
@@ -148,6 +156,8 @@ export default function App() {
           <Route path="/my-stats" element={<MyStats />} />
           <Route path="/filtering" element={<Filtering />} />
           <Route path="/submitted" element={<MySubmitted />} />
+          <Route path="/settlements" element={<Settlements />} />
+          <Route path="/settlements/:id" element={<SettlementDetail />} />
           {!auth.isDealer && <Route path="/boryung" element={<Boryung />} />}
           {auth.isAdmin && <Route path="/users" element={<Users />} />}
           {auth.isAdmin && <Route path="/audit" element={<Audit />} />}
