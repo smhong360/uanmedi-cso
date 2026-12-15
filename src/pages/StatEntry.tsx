@@ -1,3 +1,4 @@
+import { buildBoryungWorkbook, downloadBlob } from '../lib/boryungExcel'
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { supabase, errText, defaultRxMonth, toMonthDate, fromMonthDate, won } from '../lib/supabase'
@@ -158,6 +159,28 @@ export default function StatEntry() {
     if (error) setErr(errText(error))
     void rows.reload()
   }
+  // 이 거래처의 보령 제출대상만 보령 양식 엑셀로 (관리자·사무직원만)
+  async function downloadBoryung() {
+    const c = base.data?.clients.find((x) => x.id === clientId)
+    const target = (rows.data ?? []).filter((r) => r.boryung_target && r.include)
+    if (!c || !target.length) return setErr('이 거래처에는 보령 제출대상 줄이 없습니다.')
+    const m = new Map<string, { insuranceCode: string; productName: string; qty: number; unitPrice: number }>()
+    for (const r of target) {
+      const k = `${r.insurance_code}|${r.unit_price}`
+      const cur = m.get(k)
+      if (cur) cur.qty += Number(r.total_qty)
+      else
+        m.set(k, {
+          insuranceCode: r.insurance_code ?? '',
+          productName: products.data?.get(r.insurance_code ?? '') ?? r.product_name,
+          qty: Number(r.total_qty),
+          unitPrice: Number(r.unit_price),
+        })
+    }
+    const lines = [...m.values()].map((l) => ({ ...l, clientName: c.name, bizNo: c.biz_no, ownCode: c.boryung_own_code }))
+    downloadBlob(await buildBoryungWorkbook(ym, '원외', lines), `보령_${ym.slice(2, 4)}년${Number(ym.slice(5))}월_처방입력_${c.name}.xlsx`)
+  }
+
   async function done() {
     if (!photoId) return
     await supabase.from('stat_photos').update({ status: '완료' }).eq('id', photoId)
@@ -197,6 +220,11 @@ export default function StatEntry() {
               </option>
             ))}
           </select>
+        )}
+        {clientId && isStaff && (
+          <button className="secondary" onClick={downloadBoryung}>
+            이 거래처 보령 제출 엑셀
+          </button>
         )}
         {photoId && isStaff && (
           <button className="secondary" onClick={done}>
