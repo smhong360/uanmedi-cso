@@ -95,11 +95,17 @@ create table clients (
   partner_id         uuid references partners(id),
   boryung_code_on    date,
   boryung_own_code   text,                           -- 보령 자체코드
-  memo               text,                           -- 내부 메모 (딜러에게 안 보임: 뷰에서 제외)
   archived_at        timestamptz,
   created_at         timestamptz not null default now()
 );
 create index on clients(partner_id);
+
+-- 거래처 내부 메모: 딜러에게 안 보이도록 별도 표
+create table client_notes (
+  client_id   uuid primary key references clients(id),
+  memo        text,
+  updated_at  timestamptz not null default now()
+);
 
 -- ───────────────────────── 요율표 판과 제품 ─────────────────────────
 create table rate_versions (
@@ -257,7 +263,7 @@ end $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['profiles','company','company_files','partners','profile_partners','clients',
+  foreach t in array array['profiles','company','company_files','partners','profile_partners','clients','client_notes',
     'rate_versions','products','product_rates_internal','month_settings','stat_photos','stat_rows',
     'client_month_status','reminders']
   loop
@@ -321,6 +327,7 @@ alter table company_files          enable row level security;
 alter table partners               enable row level security;
 alter table profile_partners       enable row level security;
 alter table clients                enable row level security;
+alter table client_notes           enable row level security;
 alter table rate_versions          enable row level security;
 alter table products               enable row level security;
 alter table product_rates_internal enable row level security;
@@ -356,7 +363,12 @@ create policy "본인 또는 내부" on profile_partners for select using (profi
 create policy "관리자 추가" on profile_partners for insert with check (is_admin());
 create policy "관리자 수정" on profile_partners for update using (is_admin());
 
--- clients: 딜러는 자기 업체 거래처만 (메모 칸은 딜러용 뷰에서 뺀다)
+-- client_notes: 내부만
+create policy "내부 읽기" on client_notes for select using (is_internal_reader());
+create policy "내부 추가" on client_notes for insert with check (is_staff());
+create policy "내부 수정" on client_notes for update using (is_staff());
+
+-- clients: 딜러는 자기 업체 거래처만
 create policy "읽기" on clients for select using (is_internal_reader() or partner_id in (select my_partner_ids()));
 create policy "내부 추가" on clients for insert with check (is_staff());
 create policy "내부 수정" on clients for update using (is_staff());
@@ -421,12 +433,6 @@ create policy "내부 기록" on reminders for insert with check (is_staff());
 create policy "관리자 읽기" on audit_log for select using (is_admin());
 
 -- ───────────────────────── 보기(뷰) ─────────────────────────
--- 딜러용 거래처: 내부 메모 제외
-create view clients_public with (security_invoker = true) as
-  select id, code, kind, name, ceo, biz_no, address, department, partner_id,
-         boryung_own_code, archived_at
-  from clients;
-
 -- 미제출처: 담당업체가 있고 보관되지 않은 거래처 중, 그 처방월 사진이 없고 '없음' 표시도 없는 곳
 create or replace function missing_stats(month date)
 returns table (client_id uuid, client_name text, partner_id uuid, partner_name text,
@@ -475,14 +481,18 @@ create view stat_rows_dealer with (security_invoker = true) as
   where r.archived_at is null;
 
 -- ───────────────────────── 새 사용자 → profiles ─────────────────────────
--- 관리자가 초대한 사용자만 쓸 수 있다: 초대 시 user_metadata 에 name/role 을 넣는다.
+-- 관리자가 만든 사용자만 쓸 수 있다: 만들 때 user_metadata 에 name/role 을 넣는다.
+-- 맨 처음 만들어진 사용자는 자동으로 관리자가 된다.
 create or replace function handle_new_user() returns trigger
 language plpgsql security definer set search_path = public as $$
+declare first_user boolean;
 begin
+  select not exists (select 1 from profiles) into first_user;
   insert into profiles(id, email, name, role)
   values (new.id, new.email,
           coalesce(new.raw_user_meta_data->>'name', ''),
-          coalesce((new.raw_user_meta_data->>'role')::app_role, 'dealer'))
+          case when first_user then 'admin'::app_role
+               else coalesce((new.raw_user_meta_data->>'role')::app_role, 'dealer') end)
   on conflict (id) do nothing;
   return new;
 end $$;
