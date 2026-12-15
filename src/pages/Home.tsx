@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { useState } from 'react'
 import { useAuth } from '../lib/auth'
 import { supabase, defaultRxMonth, toMonthDate } from '../lib/supabase'
-import { useLoad, loadMonthSetting, defaultDeadline, q } from '../lib/data'
+import { useLoad, loadMonthSetting, defaultDeadline, daysUntil, q } from '../lib/data'
 import MonthPicker from '../components/MonthPicker'
 
 export default function Home() {
@@ -21,7 +21,11 @@ export default function Home() {
   }, [month])
 
   const deadline = data?.setting?.deadline ?? defaultDeadline(ym)
-  const daysLeft = Math.ceil((new Date(deadline).getTime() - Date.now()) / 86400000)
+  const boryungDeadline = data?.setting?.boryung_deadline ?? null
+  const dday = (d: string) => {
+    const n = daysUntil(d)
+    return n > 0 ? `D-${n}` : n === 0 ? <span className="bad">오늘 마감</span> : <span className="bad">마감 {-n}일 지남</span>
+  }
 
   return (
     <div>
@@ -29,10 +33,14 @@ export default function Home() {
       <div className="row" style={{ marginBottom: 16 }}>
         <MonthPicker value={ym} onChange={setYm} />
         <span className="muted">
-          통계 제출 마감 {deadline}
-          {data?.setting ? '' : ' (기본값)'} ·{' '}
-          {daysLeft >= 0 ? `D-${daysLeft}` : <span className="bad">마감 {-daysLeft}일 지남</span>}
+          딜러 통계 마감 {deadline}
+          {data?.setting?.deadline ? '' : ' (기본: 5영업일)'} · {dday(deadline)}
         </span>
+        {!auth.isDealer && (
+          <span className="muted">
+            보령 제출 마감 {boryungDeadline ? <>{boryungDeadline} · {dday(boryungDeadline)}</> : <Link to="/missing">미입력</Link>}
+          </span>
+        )}
       </div>
       <div className="stats">
         <Link to="/missing" className="stat" style={{ textDecoration: 'none', color: 'inherit' }}>

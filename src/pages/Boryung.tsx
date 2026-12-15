@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useAuth } from '../lib/auth'
 import { supabase, defaultRxMonth, toMonthDate, won, errText } from '../lib/supabase'
-import { useLoad, q, loadPartners, safeKey, signedUrl } from '../lib/data'
+import { useLoad, q, loadPartners, safeKey, signedUrl, loadMonthSetting, daysUntil } from '../lib/data'
 import MonthPicker from '../components/MonthPicker'
 import { buildBoryungWorkbook, downloadBlob, type UploadLine } from '../lib/boryungExcel'
 import { resultClass, type Reply } from './Filtering'
@@ -79,6 +79,7 @@ export default function Boryung() {
       q<Submission[]>(supabase.from('boryung_submissions').select('*').eq('rx_month', month).order('seq')),
       loadPartners(true),
     ])
+    const setting = await loadMonthSetting(month)
     const { data: vid } = await supabase.rpc('rate_version_for', { month })
     const products = vid
       ? await q<{ insurance_code: string; name: string }[]>(
@@ -93,6 +94,7 @@ export default function Boryung() {
       subs,
       partners: new Map(partners.map((p) => [p.id, p.name])),
       productName: new Map(products.map((p) => [p.insurance_code, p.name])),
+      boryungDeadline: setting?.boryung_deadline ?? null,
     }
   }, [month])
 
@@ -250,6 +252,14 @@ export default function Boryung() {
         </label>
       </div>
       {data.error && <div className="msg error">{data.error}</div>}
+      {d && (
+        <div className={`msg ${d.boryungDeadline && daysUntil(d.boryungDeadline) <= 2 ? 'error' : ''}`}>
+          보령 제출 마감:{' '}
+          {d.boryungDeadline
+            ? `${d.boryungDeadline} (${daysUntil(d.boryungDeadline) >= 0 ? `D-${daysUntil(d.boryungDeadline)}` : `${-daysUntil(d.boryungDeadline)}일 지남`})`
+            : '아직 입력되지 않았어요. 마감·미제출처 메뉴에서 보령이 공지한 날짜를 넣어 주세요.'}
+        </div>
+      )}
 
       <div className="stats" style={{ marginBottom: 12 }}>
         <div className="stat">

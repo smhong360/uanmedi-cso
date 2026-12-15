@@ -44,6 +44,7 @@ export const loadClients = () => q<Client[]>(supabase.from('clients').select('*'
 export interface MonthSetting {
   rx_month: string
   deadline: string
+  boryung_deadline: string | null
   stats_locked: boolean
 }
 
@@ -52,11 +53,29 @@ export async function loadMonthSetting(month: string): Promise<MonthSetting | nu
   return data as MonthSetting | null
 }
 
-/** 기본 마감일: 처방월 다음 달 7일 */
+// 날짜가 매년 같은 공휴일 (설·추석·부처님오신날·대체공휴일은 해마다 달라 관리자가 마감일을 고친다)
+const FIXED_HOLIDAYS = ['01-01', '03-01', '05-05', '06-06', '08-15', '10-03', '10-09', '12-25']
+
+/** 기본 딜러 마감일: 처방월 다음 달, 영업일(평일, 고정 공휴일 제외) 기준 5일째 */
 export function defaultDeadline(ym: string): string {
   const [y, m] = ym.split('-').map(Number)
-  const d = new Date(y, m, 7) // m 은 1-base 이므로 다음 달
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-07`
+  const d = new Date(y, m, 1) // m 은 1-base 이므로 다음 달 1일
+  let n = 0
+  for (;;) {
+    const w = d.getDay()
+    const md = `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    if (w !== 0 && w !== 6 && !FIXED_HOLIDAYS.includes(md)) n++
+    if (n === 5) break
+    d.setDate(d.getDate() + 1)
+  }
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** 오늘부터 남은 날 (D-n). 지났으면 음수 */
+export function daysUntil(date: string) {
+  const t = new Date()
+  t.setHours(0, 0, 0, 0)
+  return Math.round((new Date(`${date}T00:00:00`).getTime() - t.getTime()) / 86400000)
 }
 
 export async function signedUrl(bucket: string, path: string): Promise<string | null> {

@@ -86,11 +86,12 @@ export default function Missing() {
     void noRx.reload()
   }
 
-  async function saveSetting(patch: { deadline?: string; stats_locked?: boolean; unlock_reason?: string }) {
+  async function saveSetting(patch: { deadline?: string; boryung_deadline?: string | null; stats_locked?: boolean; unlock_reason?: string }) {
     const me = (await supabase.auth.getUser()).data.user?.id
     const row = {
       rx_month: month,
       deadline: patch.deadline ?? deadline,
+      boryung_deadline: patch.boryung_deadline !== undefined ? patch.boryung_deadline : setting.data?.boryung_deadline ?? null,
       stats_locked: patch.stats_locked ?? setting.data?.stats_locked ?? false,
       ...(patch.stats_locked ? { locked_at: new Date().toISOString(), locked_by: me } : {}),
       ...(patch.unlock_reason ? { unlock_reason: patch.unlock_reason } : {}),
@@ -109,14 +110,30 @@ export default function Missing() {
         <div className="row">
           <MonthPicker value={ym} onChange={setYm} />
           <span>
-            마감일{' '}
+            딜러 통계 마감{' '}
             {auth.isAdmin ? (
               <input type="date" value={deadline} onChange={(e) => saveSetting({ deadline: e.target.value })} />
             ) : (
               <b>{deadline}</b>
             )}
+            {!setting.data?.deadline && <span className="muted"> (기본: 다음 달 5영업일)</span>}
           </span>
-          {overdue && <span className="badge bad">마감 지남</span>}
+          {overdue && <span className="badge bad">딜러 마감 지남</span>}
+          {!auth.isDealer && (
+            <span>
+              보령 제출 마감{' '}
+              {auth.isAdmin ? (
+                <input
+                  type="date"
+                  value={setting.data?.boryung_deadline ?? ''}
+                  onChange={(e) => saveSetting({ boryung_deadline: e.target.value || null })}
+                />
+              ) : (
+                <b>{setting.data?.boryung_deadline ?? '미입력'}</b>
+              )}
+              {!setting.data?.boryung_deadline && <span className="muted"> (보령 공지 날짜를 넣어 주세요)</span>}
+            </span>
+          )}
           {setting.data?.stats_locked && <span className="badge">통계 확정됨</span>}
           {auth.isAdmin &&
             (setting.data?.stats_locked ? (
