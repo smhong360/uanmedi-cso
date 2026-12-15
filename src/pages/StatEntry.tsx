@@ -38,6 +38,8 @@ export default function StatEntry() {
   const [paste, setPaste] = useState('')
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
+  const [showNonTarget, setShowNonTarget] = useState(false)
+  const [skipNonTarget, setSkipNonTarget] = useState(true)
   const month = toMonthDate(ym)
 
   // 사진에서 들어오면 거래처·처방월을 맞춘다
@@ -95,8 +97,16 @@ export default function StatEntry() {
     return Number.isFinite(n) ? n : null
   }
 
-  async function addRows(list: (typeof blank)[]) {
+  // 보령 제출대상: 보령·보령바이오 이면서 그 달 요율표(제품리스트)에 있는 보험코드
+  const isTarget = (f: typeof blank) =>
+    ['보령', '보령바이오'].includes((f.maker.trim() || '보령')) && Boolean(products.data?.has(f.insurance_code.replace(/\D/g, '')))
+
+  async function addRows(all: (typeof blank)[]) {
     setErr('')
+    setMsg('')
+    const list = skipNonTarget ? all.filter(isTarget) : all
+    const skipped = all.length - list.length
+    if (!list.length) return setErr(`제출대상이 아닌 품목이라 넣지 않았습니다 (${skipped}줄). 넣으려면 '제출대상 아닌 품목은 넣지 않기'를 끄세요.`)
     const payload = list.map((f) => ({
       rx_month: month,
       client_id: clientId,
@@ -114,7 +124,7 @@ export default function StatEntry() {
     if (bad) return setErr('제품명(또는 보험코드), 총투여량, 단가는 꼭 필요합니다.')
     const { error } = await supabase.from('stat_rows').insert(payload)
     if (error) return setErr(errText(error))
-    setMsg(`${payload.length}줄 입력했습니다.`)
+    setMsg(`${payload.length}줄 입력했습니다.` + (skipped ? ` 제출대상이 아닌 ${skipped}줄은 넣지 않았습니다.` : ''))
     void rows.reload()
     if (photoId) await supabase.from('stat_photos').update({ status: '입력중' }).eq('id', photoId).eq('status', '대기')
   }
@@ -232,6 +242,10 @@ export default function StatEntry() {
                   <input placeholder="총금액(사진)" value={form.amount_image} onChange={(e) => setForm({ ...form, amount_image: e.target.value })} style={{ width: 100 }} />
                   <button onClick={() => addRows([form]).then(() => setForm({ ...blank, maker: form.maker }))}>추가</button>
                 </div>
+                <label className="row muted" style={{ marginTop: 8 }}>
+                  <input type="checkbox" checked={skipNonTarget} onChange={(e) => setSkipNonTarget(e.target.checked)} />
+                  제출대상 아닌 품목(타 제약사, 요율표에 없는 품목)은 넣지 않기
+                </label>
                 <details style={{ marginTop: 8 }}>
                   <summary>여러 줄 붙여넣기</summary>
                   <p className="muted">{PASTE_HELP}</p>
@@ -243,6 +257,12 @@ export default function StatEntry() {
               </div>
             )}
 
+            {(rows.data ?? []).some((r) => !r.boryung_target) && (
+              <label className="row muted" style={{ marginBottom: 6 }}>
+                <input type="checkbox" checked={showNonTarget} onChange={(e) => setShowNonTarget(e.target.checked)} />
+                제출대상 아닌 품목 {(rows.data ?? []).filter((r) => !r.boryung_target).length}줄도 보기
+              </label>
+            )}
             <div className="table-wrap">
               <table>
                 <thead>
@@ -261,7 +281,7 @@ export default function StatEntry() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.data?.map((r) => (
+                  {rows.data?.filter((r) => showNonTarget || r.boryung_target).map((r) => (
                     <tr key={r.id}>
                       <td>{r.maker}</td>
                       <td>{r.insurance_code}</td>

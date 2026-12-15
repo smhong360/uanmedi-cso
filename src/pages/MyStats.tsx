@@ -30,6 +30,7 @@ export default function MyStats() {
   const [clientId, setClientId] = useState('')
   const [partnerId, setPartnerId] = useState('')
   const [mode, setMode] = useState<'grouped' | 'flat'>('grouped')
+  const [showNonTarget, setShowNonTarget] = useState(false)
   const month = toMonthDate(ym)
   const { data, error } = useLoad(
     () =>
@@ -42,7 +43,10 @@ export default function MyStats() {
   const showPartner = !isDealer || myPartners.length > 1
   const pname = useMemo(() => new Map((partners.data ?? []).map((p) => [p.id, p.name])), [partners.data])
 
-  const byPartner = (data ?? []).filter((r) => !partnerId || r.partner_id === partnerId)
+  const nonTargetCount = (data ?? []).filter((r) => !r.boryung_target).length
+  const byPartner = (data ?? []).filter(
+    (r) => (!partnerId || r.partner_id === partnerId) && (showNonTarget || r.boryung_target),
+  )
   const clients = useMemo(() => {
     const m = new Map<string, string>()
     for (const r of byPartner) m.set(r.client_id, r.client_name)
@@ -131,6 +135,12 @@ export default function MyStats() {
               한 표로 보기
             </button>
           </>
+        )}
+        {nonTargetCount > 0 && (
+          <label className="row muted">
+            <input type="checkbox" checked={showNonTarget} onChange={(e) => setShowNonTarget(e.target.checked)} />
+            제출대상 아닌 품목 {nonTargetCount}줄도 보기
+          </label>
         )}
       </div>
       {error && <div className="msg error">{error}</div>}
