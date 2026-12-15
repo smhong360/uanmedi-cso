@@ -72,6 +72,13 @@ export default function App() {
     return (
       <div className="center-box">
         <p>이 계정은 아직 사용 권한이 없습니다. 관리자에게 문의해 주세요.</p>
+        <p className="muted">
+          {auth.profileError
+            ? `오류: ${auth.profileError}`
+            : !auth.profile
+              ? '권한 정보 없음'
+              : '비활성 계정'}
+        </p>
         <button onClick={() => supabase.auth.signOut()}>로그아웃</button>
       </div>
     )

@@ -4,6 +4,7 @@ import { supabase, type Profile, type Partner } from './supabase'
 
 interface AuthState {
   loading: boolean
+  profileError: string | null
   session: Session | null
   profile: Profile | null
   /** 딜러: 연결된 업체. 내부 사용자: 빈 배열 */
@@ -18,6 +19,7 @@ const Ctx = createContext<AuthState | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true)
+  const [profileError, setProfileError] = useState<string | null>(null)
   const [session, setSession] = useState<Session | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
   const [myPartners, setMyPartners] = useState<Partner[]>([])
@@ -30,7 +32,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false)
       return
     }
-    const { data: p } = await supabase.from('profiles').select('*').eq('id', s.user.id).maybeSingle()
+    const { data: p, error: pe } = await supabase.from('profiles').select('*').eq('id', s.user.id).maybeSingle()
+    setProfileError(pe ? pe.message : null)
     setProfile(p as Profile | null)
     if (p && (p as Profile).role === 'dealer') {
       const { data: links } = await supabase
@@ -55,6 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const role = profile?.active ? profile.role : undefined
   const value: AuthState = {
     loading,
+    profileError,
     session,
     profile,
     myPartners,
