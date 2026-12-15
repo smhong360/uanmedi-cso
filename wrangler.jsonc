@@ -1,0 +1,9 @@
+{
+  // Cloudflare Workers(정적 파일) 배포 설정: dist 폴더를 그대로 올리고, 없는 주소는 index.html 로 보낸다(화면 이동용).
+  "name": "uanmedi-cso",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}
