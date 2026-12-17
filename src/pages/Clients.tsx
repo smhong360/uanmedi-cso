@@ -139,7 +139,7 @@ export default function Clients() {
       </div>
 
       <div className={sel ? 'master-detail open' : 'master-detail'}>
-        <div className="table-wrap">
+        <div className="table-wrap list-scroll">
           <table className="wide-list">
             <thead>
               <tr>
