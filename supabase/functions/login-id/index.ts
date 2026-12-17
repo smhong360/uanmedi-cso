@@ -3,12 +3,16 @@
 // 로그인 전에 부르는 기능이라 함수 설정에서 "Verify JWT"(Enforce JWT verification)를 꺼야 한다.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
-const cors = {
+// 브라우저 사전 요청(CORS): supabase-js 가 보내는 헤더가 버전마다 늘어나서 요청한 헤더를 그대로 허용한다
+const corsFor = (req: Request) => ({
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-}
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Headers':
+    req.headers.get('Access-Control-Request-Headers') ?? 'authorization, x-client-info, apikey, content-type',
+})
 
 Deno.serve(async (req) => {
+  const cors = corsFor(req)
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })

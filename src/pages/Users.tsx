@@ -10,7 +10,7 @@ interface Link {
 
 export default function Users() {
   const { profile: me } = useAuth()
-  const [form, setForm] = useState({ email: '', loginId: '', name: '', role: 'dealer' as Role, partnerIds: [] as string[] })
+  const [form, setForm] = useState({ email: '', loginId: '', password: '', name: '', role: 'dealer' as Role, partnerIds: [] as string[] })
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
 
@@ -28,13 +28,14 @@ export default function Users() {
     setErr('')
     setMsg('')
     if (!form.email && !form.loginId) return setErr('이메일이나 아이디 중 하나는 꼭 넣어 주세요.')
+    if (form.password && form.password.length < 8) return setErr('비밀번호는 8자 이상으로 넣어 주세요.')
     const { data: res, error } = await supabase.functions.invoke('create-user', { body: form })
     if (error || res?.error) return setErr(res?.error ?? errText(error))
     setMsg(
       `계정을 만들었습니다. 아래 내용을 본인에게 전달해 주세요 (이 화면을 벗어나면 다시 볼 수 없습니다).\n` +
-        `주소: ${window.location.origin}\n아이디: ${form.loginId || form.email}\n임시 비밀번호: ${res.password}\n로그인 후 왼쪽 아래 '비밀번호 변경'에서 바꿔 주세요.`,
+        `주소: ${window.location.origin}\n아이디: ${form.loginId || form.email}\n비밀번호: ${res.password}\n로그인 후 왼쪽 아래 '비밀번호 변경'에서 바꿔 주세요.`,
     )
-    setForm({ email: '', loginId: '', name: '', role: 'dealer', partnerIds: [] })
+    setForm({ email: '', loginId: '', password: '', name: '', role: 'dealer', partnerIds: [] })
     void reload()
   }
 
@@ -90,6 +91,14 @@ export default function Users() {
             placeholder="영문 소문자·숫자 3~30자 (예: medical01)"
             value={form.loginId}
             onChange={(e) => setForm({ ...form, loginId: e.target.value.toLowerCase() })}
+          />
+          <span className="muted">비밀번호</span>
+          <input
+            type="text"
+            autoComplete="new-password"
+            placeholder="8자 이상. 비워 두면 임시 비밀번호를 만들어 드려요"
+            value={form.password}
+            onChange={(e) => setForm({ ...form, password: e.target.value })}
           />
           <span className="muted">이메일</span>
           <input

@@ -1,14 +1,17 @@
 // 관리자만 호출 가능.
-//  - 새 사용자 만들기: 임시 비밀번호를 돌려준다 (메일 발송 설정 없이 사용, 관리자가 카톡 등으로 전달)
+//  - 새 사용자 만들기: 관리자가 정한 비밀번호(8자 이상)로, 비우면 임시 비밀번호를 만들어 돌려준다 (메일 발송 설정 없이 사용, 관리자가 카톡 등으로 전달)
 //    이메일 없이 아이디만으로도 만들 수 있다 (가짜 주소 아이디@noemail.invalid, 비밀번호 찾기 메일 불가)
 //  - action: 'reset-password' → 그 사용자의 임시 비밀번호 새로 만들기
 // Supabase 대시보드 → Edge Functions → create-user → Code 에 통째로 붙여 넣고 Deploy.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
-const cors = {
+// 브라우저 사전 요청(CORS): supabase-js 가 보내는 헤더가 버전마다 늘어나서 요청한 헤더를 그대로 허용한다
+const corsFor = (req: Request) => ({
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-}
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Headers':
+    req.headers.get('Access-Control-Request-Headers') ?? 'authorization, x-client-info, apikey, content-type',
+})
 
 function tempPassword() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'
@@ -17,6 +20,7 @@ function tempPassword() {
 }
 
 Deno.serve(async (req) => {
+  const cors = corsFor(req)
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
@@ -34,9 +38,12 @@ Deno.serve(async (req) => {
 
   const body = await req.json()
 
+  const given = body.password ? String(body.password) : ''
+  if (given && given.length < 8) return json({ error: '비밀번호는 8자 이상이어야 합니다.' }, 400)
+
   if (body.action === 'reset-password') {
     if (!body.userId) return json({ error: '사용자를 골라 주세요.' }, 400)
-    const password = tempPassword()
+    const password = given || tempPassword()
     const { error } = await admin.auth.admin.updateUserById(body.userId, { password })
     if (error) return json({ error: error.message }, 400)
     return json({ ok: true, password })
@@ -54,7 +61,7 @@ Deno.serve(async (req) => {
     if (dup) return json({ error: '이미 쓰고 있는 아이디입니다.' }, 400)
   }
 
-  const password = tempPassword()
+  const password = given || tempPassword()
   const { data, error } = await admin.auth.admin.createUser({
     email,
     password,
