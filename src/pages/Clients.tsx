@@ -5,7 +5,7 @@ import { supabase, errText, type Client } from '../lib/supabase'
 import DatePicker from '../components/DatePicker'
 import { useLoad, loadClients, loadPartners, q, safeKey, signedUrl } from '../lib/data'
 
-type C = Client & { memo?: string | null }
+type C = Client & { memo?: string | null; has_file?: boolean }
 
 // 보령 거래처수정 창과 같은 순서
 const KINDS = ['제약회사', '도매상', '약국', '종합병원', '의원', '보건소', '의료기,시약', '기타', '병원', '현매', '상급종합병원', '요양병원', '치과병원', '치과의원', '조산원', '보건지소', '보건진료소', '한방병원', '한의원', '편의점', '보건의료원', '모자보건센타', '정신요양병원']
@@ -35,11 +35,65 @@ export default function Clients() {
   const { data, error, reload } = useLoad(async () => {
     const [clients, partners] = await Promise.all([loadClients(), loadPartners(true)])
     let notes: { client_id: string; memo: string | null }[] = []
-    if (!isDealer) notes = await q(supabase.from('client_notes').select('client_id, memo'))
+    let fileRows: { client_id: string }[] = []
+    if (!isDealer) {
+      notes = await q(supabase.from('client_notes').select('client_id, memo'))
+      fileRows = await q(supabase.from('client_files').select('client_id').is('archived_at', null)).catch(() => [])
+    }
     const memo = new Map(notes.map((n) => [n.client_id, n.memo]))
-    return { clients: clients.map((c) => ({ ...c, memo: memo.get(c.id) ?? null })) as C[], partners }
+    const hasFile = new Set(fileRows.map((x) => x.client_id))
+    return {
+      clients: clients.map((c) => ({ ...c, memo: memo.get(c.id) ?? null, has_file: hasFile.has(c.id) })) as C[],
+      partners,
+    }
   }, [isDealer])
   const pname = useMemo(() => new Map((data?.partners ?? []).map((p) => [p.id, p.name])), [data])
+
+  // 보령 거래처 관리 목록과 같은 순서 (없는 칸: SC코드 보류, 부서1~3·CSO업체·심평원지역코드·거래처타입·은행·계좌·E-mail)
+  const dt = (v?: string | null) => (v ? v.slice(0, 16).replace('T', ' ') : '')
+  const cols: { h: string; cls?: string; v: (c: C, i: number) => React.ReactNode }[] = [
+    { h: '순번', cls: 'num', v: (_c, i) => i + 1 },
+    { h: '코드', v: (c) => c.code },
+    { h: '사업자번호', v: (c) => c.biz_no },
+    { h: '자체코드', v: (c) => c.boryung_own_code },
+    {
+      h: '거래처',
+      cls: 'sticky-col',
+      v: (c) => (
+        <>
+          <b>{c.name}</b>
+          {c.closed_type && <span className="badge bad">{c.closed_type}</span>}
+        </>
+      ),
+    },
+    { h: '지급유형', v: (c) => c.pay_type },
+    { h: '처방시작월', v: (c) => c.rx_start_month?.slice(0, 7) },
+    { h: '대표자명', v: (c) => c.ceo },
+    { h: '거래처종류', v: (c) => c.kind },
+    { h: '허용 제조사/제품', v: (c) => c.allowed_products },
+    ...(isDealer
+      ? []
+      : [{ h: '담당업체', v: (c: C) => (c.partner_id ? pname.get(c.partner_id) : <span className="muted">미배정</span>) }]),
+    { h: '도로명주소', v: (c) => c.address },
+    { h: '상세주소', v: (c) => c.address_detail },
+    { h: '업태', v: (c) => c.biz_type },
+    { h: '종목', v: (c) => c.biz_item },
+    { h: '전화번호', v: (c) => c.phone },
+    { h: '팩스번호', v: (c) => c.fax },
+    { h: '우편번호', v: (c) => c.zipcode },
+    { h: '표시과목', v: (c) => c.department },
+    { h: '병상규모', v: (c) => c.bed_size },
+    { h: '요양기관기호', v: (c) => c.care_no },
+    { h: '처방/조제구분', v: (c) => c.rx_type },
+    { h: '거래시작일자', v: (c) => c.start_date },
+    { h: '휴폐업구분', v: (c) => c.closed_type },
+    { h: '폐업일자', v: (c) => c.closed_on },
+    ...(isDealer ? [] : [{ h: '첨부파일', v: (c: C) => (c.has_file ? 'Y' : 'N') }]),
+    { h: '거래처구분', v: (c) => c.client_class },
+    { h: '등록일시', v: (c) => dt(c.created_at) },
+    { h: '수정일시', v: (c) => dt(c.updated_at) },
+    { h: '사용여부', v: (c) => (c.archived_at ? <span className="badge bad">N</span> : 'Y') },
+  ]
 
   const rows = (data?.clients ?? []).filter(
     (c) =>
@@ -86,46 +140,33 @@ export default function Clients() {
 
       <div className={sel ? 'master-detail open' : 'master-detail'}>
         <div className="table-wrap">
-          <table>
+          <table className="wide-list">
             <thead>
               <tr>
-                <th>자체코드</th>
-                <th>거래처</th>
-                <th>사업자번호</th>
-                {!sel && <th>대표자</th>}
-                <th>종류</th>
-                {!sel && <th>표시과목</th>}
-                {!sel && <th>지급유형</th>}
-                {!sel && <th>처방시작월</th>}
-                {!sel && <th>전화번호</th>}
-                {!isDealer && <th>담당업체</th>}
+                {cols.map((col) => (
+                  <th key={col.h} className={col.cls}>
+                    {col.h}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
-              {rows.map((c) => (
+              {rows.map((c, i) => (
                 <tr
                   key={c.id}
                   className={`clickable${sel?.id === c.id ? ' selected' : ''}${c.archived_at ? ' archived' : ''}`}
                   onClick={() => setSel(c)}
                 >
-                  <td>{c.boryung_own_code}</td>
-                  <td>
-                    <b>{c.name}</b>
-                    {c.closed_type && <span className="badge bad">{c.closed_type}</span>}
-                  </td>
-                  <td>{c.biz_no}</td>
-                  {!sel && <td>{c.ceo}</td>}
-                  <td>{c.kind}</td>
-                  {!sel && <td>{c.department}</td>}
-                  {!sel && <td>{c.pay_type}</td>}
-                  {!sel && <td>{c.rx_start_month?.slice(0, 7)}</td>}
-                  {!sel && <td>{c.phone}</td>}
-                  {!isDealer && <td>{c.partner_id ? pname.get(c.partner_id) : <span className="muted">미배정</span>}</td>}
+                  {cols.map((col) => (
+                    <td key={col.h} className={col.cls}>
+                      {col.v(c, i)}
+                    </td>
+                  ))}
                 </tr>
               ))}
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={10} className="muted">
+                  <td colSpan={cols.length} className="muted">
                     거래처가 없어요.
                   </td>
                 </tr>
@@ -249,9 +290,9 @@ function ClientPanel(props: {
       if (!f[k]) return setMsg({ ok: false, text: `${label}을(를) 입력해 주세요.` })
     setBusy(true)
     try {
-      const { id, archived_at, memo, created_at, ...rest } = f as C & { created_at?: string }
-      void archived_at
-      void created_at
+      // 목록 표시용 칸(첨부 여부, 등록·수정일시)은 저장하지 않아요
+      const { id, archived_at, memo, created_at, updated_at, has_file, ...rest } = f as C
+      void [archived_at, created_at, updated_at, has_file]
       if (rest.rx_start_month && rest.rx_start_month.length === 7) rest.rx_start_month = `${rest.rx_start_month}-01`
       const r = isNew
         ? await supabase.from('clients').insert(rest).select('id').single()

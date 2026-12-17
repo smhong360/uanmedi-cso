@@ -71,6 +71,8 @@ export interface Client {
   pay_type?: string | null
   rx_start_month?: string | null
   note?: string | null
+  created_at?: string | null
+  updated_at?: string | null
 }
 
 /** 처방월 'YYYY-MM' ↔ DB date 'YYYY-MM-01' */

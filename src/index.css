@@ -216,3 +216,10 @@ button.icon { padding: 6px 8px; display: grid; place-items: center; }
 .dp-foot { display: flex; justify-content: space-between; margin-top: 8px; padding-top: 8px; border-top: 1px solid #eef0f4; }
 .dp-link { font-size: 12.5px; color: var(--brand); padding: 2px 4px; }
 .dp-link.muted { color: var(--ink2); }
+
+/* 거래처 목록: 보령처럼 옆으로 긴 표, 거래처명 칸은 왼쪽에 고정 */
+.wide-list th, .wide-list td { white-space: nowrap; }
+.wide-list .sticky-col { position: sticky; left: 0; background: #fff; z-index: 1; box-shadow: 1px 0 0 #eef0f4; }
+.wide-list tr.selected .sticky-col { background: var(--brand-tint); }
+.wide-list th.sticky-col { z-index: 2; }
+.wide-list .num { color: var(--ink2); text-align: right; }
