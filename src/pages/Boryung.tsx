@@ -26,6 +26,8 @@ interface ClientInfo {
   name: string
   biz_no: string
   boryung_own_code: string | null
+  rx_type: string | null
+  closed_type: string | null
 }
 
 interface Submission {
@@ -71,7 +73,7 @@ export default function Boryung() {
           .is('archived_at', null)
           .order('client_name'),
       ),
-      q<ClientInfo[]>(supabase.from('clients').select('id, name, biz_no, boryung_own_code')),
+      q<ClientInfo[]>(supabase.from('clients').select('id, name, biz_no, boryung_own_code, rx_type, closed_type')),
       q<Reply[]>(supabase.from('filtering_latest').select('*')),
       q<{ stat_row_id: string; last_submitted_on: string }[]>(
         supabase.from('stat_rows_submission').select('stat_row_id, last_submitted_on'),
@@ -140,6 +142,7 @@ export default function Boryung() {
           clientName: c.name,
           bizNo: c.biz_no,
           ownCode: c.boryung_own_code,
+          rxType: c.rx_type,
           insuranceCode: code,
           productName: d!.productName.get(code) ?? r.product_name,
           qty: Number(r.total_qty),
@@ -311,6 +314,7 @@ export default function Boryung() {
                 <span className="warn">EDI 제출처 우선 거래처입니다. 보령에서 걸러질 수 있어요.</span>
               )}
               {f?.boryung_note && <span className="muted">{f.boryung_note}</span>}
+              {c?.closed_type && <span className="badge bad">{c.closed_type}</span>}
               <span style={{ marginLeft: 'auto' }}>
                 <b>{won(sum)}</b>
               </span>

@@ -1,15 +1,34 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { X, Search, Paperclip, Download } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { supabase, errText, type Client } from '../lib/supabase'
-import { useLoad, loadClients, loadPartners, q } from '../lib/data'
-import RecordTable, { type Col } from '../components/RecordTable'
+import { useLoad, loadClients, loadPartners, q, safeKey, signedUrl } from '../lib/data'
 
 type C = Client & { memo?: string | null }
+
+const KINDS = ['의원', '병원', '종합병원', '요양병원', '한의원', '치과', '약국', '기타']
+const BEDS = ['병상없음', '30병상 미만', '30~99병상', '100~299병상', '300병상 이상']
+const RX = ['처방(EDI)', '조제']
+const PAY = ['일반 거래처', '이관처', '신규처']
+const CLASS = ['없음']
+const DEPTS = ['일반의', '내과', '가정의학과', '소아청소년과', '정형외과', '재활의학과', '신경외과', '산부인과', '이비인후과', '피부과', '비뇨의학과', '안과', '외과', '신경과', '정신건강의학과', '마취통증의학과', '영상의학과']
+
+const blank = (code: string): Partial<C> => ({
+  code,
+  kind: '의원',
+  rx_type: '처방(EDI)',
+  pay_type: '일반 거래처',
+  client_class: '없음',
+  bed_size: '병상없음',
+})
 
 export default function Clients() {
   const { isStaff, isDealer } = useAuth()
   const [partnerFilter, setPartnerFilter] = useState('')
+  const [kindFilter, setKindFilter] = useState('')
   const [search, setSearch] = useState('')
+  const [showArchived, setShowArchived] = useState(false)
+  const [sel, setSel] = useState<Partial<C> | null>(null)
 
   const { data, error, reload } = useLoad(async () => {
     const [clients, partners] = await Promise.all([loadClients(), loadPartners(true)])
@@ -18,81 +37,418 @@ export default function Clients() {
     const memo = new Map(notes.map((n) => [n.client_id, n.memo]))
     return { clients: clients.map((c) => ({ ...c, memo: memo.get(c.id) ?? null })) as C[], partners }
   }, [isDealer])
-
-  const partnerOpts = useMemo(
-    () => (data?.partners ?? []).map((p) => ({ value: p.id, label: p.name })),
-    [data],
-  )
-
-  const cols: Col<C>[] = [
-    { key: 'code', label: '코드', required: true },
-    { key: 'kind', label: '구분', type: 'select', required: true, options: ['의원', '병원', '기타'].map((v) => ({ value: v, label: v })) },
-    { key: 'name', label: '거래처명', required: true },
-    { key: 'ceo', label: '대표자' },
-    { key: 'biz_no', label: '사업자번호', required: true },
-    { key: 'address', label: '주소', hideInList: true },
-    { key: 'department', label: '진료과' },
-    { key: 'partner_id', label: '담당업체', type: 'select', options: partnerOpts },
-    { key: 'boryung_own_code', label: '보령 자체코드' },
-    ...(isDealer ? [] : [{ key: 'memo' as const, label: '내부 메모' }]),
-  ]
+  const pname = useMemo(() => new Map((data?.partners ?? []).map((p) => [p.id, p.name])), [data])
 
   const rows = (data?.clients ?? []).filter(
     (c) =>
+      (showArchived || !c.archived_at) &&
       (!partnerFilter || c.partner_id === partnerFilter || (partnerFilter === 'none' && !c.partner_id)) &&
-      (!search || c.name.includes(search) || c.biz_no.includes(search)),
+      (!kindFilter || c.kind === kindFilter) &&
+      (!search || [c.name, c.biz_no, c.boryung_own_code ?? '', c.ceo ?? '', c.address ?? '', c.care_no ?? ''].some((s) => s.includes(search))),
   )
 
   return (
     <div>
-      <h1>거래처</h1>
+      <div className="page-top" style={{ marginBottom: 16 }}>
+        <h1>거래처</h1>
+        {isStaff && <button onClick={() => setSel(blank(nextCode(data?.clients ?? [])))}>+ 거래처 추가</button>}
+      </div>
       {error && <div className="msg error">{error}</div>}
       <div className="row" style={{ marginBottom: 12 }}>
+        <input placeholder="거래처명·사업자번호·자체코드·대표자·주소 검색" value={search} onChange={(e) => setSearch(e.target.value)} style={{ minWidth: 300 }} />
         {!isDealer && (
           <select value={partnerFilter} onChange={(e) => setPartnerFilter(e.target.value)}>
             <option value="">전체 담당업체</option>
             <option value="none">미배정</option>
-            {partnerOpts.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
+            {(data?.partners ?? []).map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
               </option>
             ))}
           </select>
         )}
-        <input placeholder="거래처명·사업자번호 검색" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <select value={kindFilter} onChange={(e) => setKindFilter(e.target.value)}>
+          <option value="">전체 종류</option>
+          {KINDS.map((k) => (
+            <option key={k}>{k}</option>
+          ))}
+        </select>
+        <label className="row muted">
+          <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
+          보관한 거래처 보기
+        </label>
+        <span className="muted" style={{ marginLeft: 'auto' }}>
+          {rows.length}곳
+        </span>
       </div>
-      <RecordTable<C>
-        cols={cols}
-        rows={rows}
-        editable={isStaff}
-        addLabel="거래처 추가"
-        blank={() => ({ code: nextCode(data?.clients ?? []), kind: '의원' })}
-        onSave={async (row, isNew) => {
-          const { id, archived_at, memo, ...rest } = row
-          void archived_at
-          const r = isNew
-            ? await supabase.from('clients').insert(rest).select('id').single()
-            : await supabase.from('clients').update(rest).eq('id', id!).select('id').single()
-          if (r.error) return errText(r.error)
-          const cid = (r.data as { id: string }).id
-          const n = await supabase
-            .from('client_notes')
-            .upsert({ client_id: cid, memo: memo ?? null, updated_at: new Date().toISOString() })
-          if (n.error) return errText(n.error)
-          await reload()
-          return null
-        }}
-        onArchive={async (row, archive) => {
-          const r = await supabase
-            .from('clients')
-            .update({ archived_at: archive ? new Date().toISOString() : null })
-            .eq('id', row.id)
-          if (r.error) return errText(r.error)
-          await reload()
-          return null
-        }}
-      />
+
+      <div className={sel ? 'master-detail open' : 'master-detail'}>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>자체코드</th>
+                <th>거래처</th>
+                <th>사업자번호</th>
+                {!sel && <th>대표자</th>}
+                <th>종류</th>
+                {!sel && <th>표시과목</th>}
+                {!sel && <th>지급유형</th>}
+                {!sel && <th>처방시작월</th>}
+                {!sel && <th>전화번호</th>}
+                {!isDealer && <th>담당업체</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((c) => (
+                <tr
+                  key={c.id}
+                  className={`clickable${sel?.id === c.id ? ' selected' : ''}${c.archived_at ? ' archived' : ''}`}
+                  onClick={() => setSel(c)}
+                >
+                  <td>{c.boryung_own_code}</td>
+                  <td>
+                    <b>{c.name}</b>
+                    {c.closed_type && <span className="badge bad">{c.closed_type}</span>}
+                  </td>
+                  <td>{c.biz_no}</td>
+                  {!sel && <td>{c.ceo}</td>}
+                  <td>{c.kind}</td>
+                  {!sel && <td>{c.department}</td>}
+                  {!sel && <td>{c.pay_type}</td>}
+                  {!sel && <td>{c.rx_start_month?.slice(0, 7)}</td>}
+                  {!sel && <td>{c.phone}</td>}
+                  {!isDealer && <td>{c.partner_id ? pname.get(c.partner_id) : <span className="muted">미배정</span>}</td>}
+                </tr>
+              ))}
+              {rows.length === 0 && (
+                <tr>
+                  <td colSpan={10} className="muted">
+                    거래처가 없어요.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        {sel && (
+          <ClientPanel
+            key={sel.id ?? 'new'}
+            c={sel}
+            editable={isStaff}
+            isDealer={isDealer}
+            partners={data?.partners ?? []}
+            onClose={() => setSel(null)}
+            onSaved={async (id) => {
+              await reload()
+              const list = await loadClients()
+              const c = list.find((x) => x.id === id)
+              if (c) setSel({ ...c, memo: sel.memo })
+            }}
+          />
+        )}
+      </div>
     </div>
+  )
+}
+
+/** 보령 '거래처수정' 화면처럼 오른쪽에 뜨는 수정 창 */
+function ClientPanel(props: {
+  c: Partial<C>
+  editable: boolean
+  isDealer: boolean
+  partners: { id: string; name: string }[]
+  onClose: () => void
+  onSaved: (id: string) => Promise<void>
+}) {
+  const [f, setF] = useState<Partial<C>>(props.c)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const ro = !props.editable
+  const isNew = !props.c.id
+
+  const files = useLoad(async () => {
+    if (!props.c.id || props.isDealer) return []
+    return q<{ id: string; file_name: string; storage_path: string; uploaded_at: string }[]>(
+      supabase.from('client_files').select('*').eq('client_id', props.c.id).is('archived_at', null).order('uploaded_at'),
+    )
+  }, [props.c.id])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && props.onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [props])
+
+  const set = <K extends keyof C>(k: K, v: C[K] | null) => setF((x) => ({ ...x, [k]: v }))
+  const txt = (k: keyof C, opts: { required?: boolean; placeholder?: string; list?: string; type?: string } = {}) => (
+    <span className="field-wrap">
+      <input
+        type={opts.type ?? 'text'}
+        list={opts.list}
+        readOnly={ro}
+        placeholder={opts.placeholder}
+        value={(f[k] as string | null | undefined) ?? ''}
+        onChange={(e) => set(k, (e.target.value || null) as never)}
+      />
+      {opts.required && !ro && <i className="req">*</i>}
+    </span>
+  )
+  const sel = (k: keyof C, options: string[], allowEmpty = false) => (
+    <select disabled={ro} value={(f[k] as string | null | undefined) ?? ''} onChange={(e) => set(k, (e.target.value || null) as never)}>
+      {allowEmpty && <option value="">-</option>}
+      {options.map((o) => (
+        <option key={o}>{o}</option>
+      ))}
+    </select>
+  )
+
+  function findAddress() {
+    const run = () => {
+      const w = window as unknown as { daum: { Postcode: new (o: unknown) => { open: () => void } } }
+      new w.daum.Postcode({
+        oncomplete: (d: { zonecode: string; roadAddress: string; address: string }) => {
+          setF((x) => ({ ...x, zipcode: d.zonecode, address: d.roadAddress || d.address }))
+        },
+      }).open()
+    }
+    if ((window as unknown as { daum?: unknown }).daum) return run()
+    const s = document.createElement('script')
+    s.src = 'https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js'
+    s.onload = run
+    document.body.appendChild(s)
+  }
+
+  async function save() {
+    setMsg(null)
+    for (const [k, label] of [
+      ['name', '거래처'],
+      ['biz_no', '사업자번호'],
+      ['kind', '거래처종류'],
+    ] as const)
+      if (!f[k]) return setMsg({ ok: false, text: `${label}을(를) 입력해 주세요.` })
+    setBusy(true)
+    try {
+      const { id, archived_at, memo, created_at, ...rest } = f as C & { created_at?: string }
+      void archived_at
+      void created_at
+      if (rest.rx_start_month && rest.rx_start_month.length === 7) rest.rx_start_month = `${rest.rx_start_month}-01`
+      const r = isNew
+        ? await supabase.from('clients').insert(rest).select('id').single()
+        : await supabase.from('clients').update(rest).eq('id', id!).select('id').single()
+      if (r.error) throw r.error
+      const cid = (r.data as { id: string }).id
+      if (!props.isDealer && memo !== undefined) {
+        const n = await supabase.from('client_notes').upsert({ client_id: cid, memo: memo ?? null, updated_at: new Date().toISOString() })
+        if (n.error) throw n.error
+      }
+      await props.onSaved(cid)
+      setMsg({ ok: true, text: '저장했습니다.' })
+    } catch (e) {
+      const t = errText(e)
+      setMsg({ ok: false, text: t.includes('biz_no') ? '이미 등록된 사업자번호예요.' : t.includes('code') ? '이미 쓰는 코드예요.' : t })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function archive(on: boolean) {
+    if (on && !window.confirm(`${f.name}을(를) 보관할까요? 목록과 미제출 확인에서 빠지고, 지난 통계·정산 기록은 그대로 남아요.`)) return
+    const r = await supabase.from('clients').update({ archived_at: on ? new Date().toISOString() : null }).eq('id', props.c.id!)
+    if (r.error) return setMsg({ ok: false, text: errText(r.error) })
+    await props.onSaved(props.c.id!)
+    setF((x) => ({ ...x, archived_at: on ? new Date().toISOString() : null }))
+  }
+
+  async function upload(file: File) {
+    const path = `${props.c.id}/${safeKey(file.name)}`
+    const up = await supabase.storage.from('client-files').upload(path, file)
+    if (up.error) return setMsg({ ok: false, text: errText(up.error) })
+    const ins = await supabase.from('client_files').insert({ client_id: props.c.id, file_name: file.name, storage_path: path })
+    if (ins.error) return setMsg({ ok: false, text: errText(ins.error) })
+    void files.reload()
+  }
+  async function openFile(path: string) {
+    const u = await signedUrl('client-files', path)
+    if (u) window.open(u, '_blank')
+  }
+  async function archiveFile(id: string) {
+    if (!window.confirm('이 파일을 목록에서 뺄까요? (원본은 보관돼요)')) return
+    await supabase.from('client_files').update({ archived_at: new Date().toISOString() }).eq('id', id)
+    void files.reload()
+  }
+
+  return (
+    <aside className="side-panel">
+      <div className="side-head">
+        <b>{isNew ? '거래처 추가' : ro ? '거래처 정보' : '거래처 수정'}</b>
+        <button className="link" onClick={props.onClose} aria-label="닫기" style={{ color: '#fff' }}>
+          <X size={18} />
+        </button>
+      </div>
+      <div className="side-body">
+        {f.archived_at && <div className="msg error">보관된 거래처예요.</div>}
+        <div className="form4">
+          <label>코드</label>
+          {txt('code', { required: true })}
+          <label>자체코드</label>
+          {txt('boryung_own_code', { placeholder: '보령 자체코드' })}
+
+          <label>사업자번호</label>
+          {txt('biz_no', { required: true, placeholder: '000-00-00000' })}
+          <label>요양기관기호</label>
+          {txt('care_no')}
+
+          <label>거래처</label>
+          <div className="span3">{txt('name', { required: true })}</div>
+
+          <label>대표자명</label>
+          {txt('ceo')}
+          <label>거래시작일자</label>
+          {txt('start_date', { type: 'date' })}
+
+          <label>업태</label>
+          {txt('biz_type')}
+          <label>종목</label>
+          {txt('biz_item')}
+
+          <label>전화번호</label>
+          {txt('phone', { placeholder: '02-000-0000' })}
+          <label>팩스번호</label>
+          {txt('fax')}
+
+          <label>우편번호</label>
+          <div className="row" style={{ flexWrap: 'nowrap', gap: 4 }}>
+            {txt('zipcode')}
+            {!ro && (
+              <button type="button" className="secondary small icon" onClick={findAddress} title="주소 검색">
+                <Search size={14} />
+              </button>
+            )}
+          </div>
+          <label>표시과목</label>
+          {txt('department', { list: 'dept-list' })}
+
+          <label>도로명주소</label>
+          <div className="span3">{txt('address')}</div>
+          <label>상세주소</label>
+          <div className="span3">{txt('address_detail')}</div>
+
+          <label>거래처종류</label>
+          {sel('kind', KINDS)}
+          <label>병상규모</label>
+          {sel('bed_size', BEDS, true)}
+
+          <label>담당업체</label>
+          {props.isDealer ? (
+            <input readOnly value={props.partners.find((p) => p.id === f.partner_id)?.name ?? ''} />
+          ) : (
+            <select disabled={ro} value={f.partner_id ?? ''} onChange={(e) => set('partner_id', e.target.value || null)}>
+              <option value="">미배정</option>
+              {props.partners.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          )}
+          <label>처방 / 조제</label>
+          {sel('rx_type', RX)}
+
+          <label>휴폐업구분</label>
+          {sel('closed_type', ['휴업', '폐업'], true)}
+          <label>휴폐업일자</label>
+          {txt('closed_on', { type: 'date' })}
+
+          <label>허용 제조사/제품</label>
+          <div className="span3">{txt('allowed_products', { placeholder: '일부 품목만 허용될 때 (예: 보령 카나브, 듀카브)' })}</div>
+
+          <label>거래처구분</label>
+          {txt('client_class', { list: 'class-list' })}
+          <label>지급유형</label>
+          {txt('pay_type', { list: 'pay-list' })}
+
+          <label>처방시작월</label>
+          <span className="field-wrap">
+            <input
+              type="month"
+              readOnly={ro}
+              value={f.rx_start_month?.slice(0, 7) ?? ''}
+              onChange={(e) => set('rx_start_month', e.target.value ? `${e.target.value}-01` : null)}
+            />
+          </span>
+          <span />
+          <span />
+
+          <label>비고</label>
+          <div className="span3">{txt('note')}</div>
+
+          {!props.isDealer && (
+            <>
+              <label>내부 메모</label>
+              <div className="span3">
+                <input
+                  readOnly={ro}
+                  placeholder="딜러에게 안 보여요"
+                  value={f.memo ?? ''}
+                  onChange={(e) => setF((x) => ({ ...x, memo: e.target.value }))}
+                />
+              </div>
+            </>
+          )}
+
+          {!props.isDealer && !isNew && (
+            <>
+              <label>첨부파일</label>
+              <div className="span3">
+                {(files.data ?? []).map((x) => (
+                  <div key={x.id} className="row file-row">
+                    <Paperclip size={14} />
+                    <button className="link" onClick={() => openFile(x.storage_path)}>
+                      {x.file_name}
+                    </button>
+                    <span className="muted">{x.uploaded_at.slice(0, 10)}</span>
+                    {!ro && (
+                      <button className="link muted" onClick={() => archiveFile(x.id)}>
+                        빼기
+                      </button>
+                    )}
+                    <Download size={13} className="muted" />
+                  </div>
+                ))}
+                {!ro && (
+                  <label className="file-pick">
+                    + 파일 올리기
+                    <input type="file" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+                  </label>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+        <datalist id="dept-list">{DEPTS.map((d) => <option key={d} value={d} />)}</datalist>
+        <datalist id="pay-list">{PAY.map((d) => <option key={d} value={d} />)}</datalist>
+        <datalist id="class-list">{CLASS.map((d) => <option key={d} value={d} />)}</datalist>
+
+        {msg && <div className={`msg ${msg.ok ? '' : 'error'}`}>{msg.text}</div>}
+        {!ro && (
+          <div className="row" style={{ marginTop: 14 }}>
+            <button disabled={busy} onClick={save}>
+              {busy ? '저장 중…' : '저장'}
+            </button>
+            <button className="secondary" onClick={props.onClose}>
+              닫기
+            </button>
+            {!isNew && (
+              <button className="secondary" style={{ marginLeft: 'auto', color: f.archived_at ? undefined : 'var(--bad)' }} onClick={() => archive(!f.archived_at)}>
+                {f.archived_at ? '보관 해제' : '보관'}
+              </button>
+            )}
+          </div>
+        )}
+        {!isNew && <p className="muted" style={{ marginTop: 10 }}>코드 {f.code} · Esc 를 누르면 닫혀요</p>}
+      </div>
+    </aside>
   )
 }
 

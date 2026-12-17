@@ -54,6 +54,23 @@ export interface Client {
   partner_id: string | null
   boryung_own_code: string | null
   archived_at: string | null
+  care_no?: string | null
+  start_date?: string | null
+  biz_type?: string | null
+  biz_item?: string | null
+  phone?: string | null
+  fax?: string | null
+  zipcode?: string | null
+  address_detail?: string | null
+  bed_size?: string | null
+  rx_type?: string | null
+  closed_type?: string | null
+  closed_on?: string | null
+  allowed_products?: string | null
+  client_class?: string | null
+  pay_type?: string | null
+  rx_start_month?: string | null
+  note?: string | null
 }
 
 /** 처방월 'YYYY-MM' ↔ DB date 'YYYY-MM-01' */

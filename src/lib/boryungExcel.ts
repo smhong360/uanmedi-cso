@@ -25,6 +25,7 @@ export interface UploadLine {
   productName: string
   qty: number
   unitPrice: number
+  rxType?: string | null
 }
 
 /** 처방월 다음 달 = 정산월 */
@@ -55,7 +56,7 @@ export async function buildBoryungWorkbook(ym: string, qtyColumn: '원내' | '�
       qtyColumn === '원내' ? qty : 0,
       qtyColumn === '원외' ? qty : 0,
       l.unitPrice,
-      '처방(EDI)',
+      l.rxType || '처방(EDI)',
       null,
       null,
     ])

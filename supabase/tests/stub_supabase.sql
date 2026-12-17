@@ -1,4 +1,5 @@
 -- 로컬 검사용: Supabase 의 auth / storage 스키마 흉내
+do $$ begin if not exists (select from pg_roles where rolname = 'service_role') then create role service_role; end if; end $$;
 do $$ begin create role anon nologin; exception when duplicate_object then null; end $$;
 do $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;
 create schema auth; create schema storage;

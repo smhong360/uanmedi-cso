@@ -177,7 +177,7 @@ export default function StatEntry() {
           unitPrice: Number(r.unit_price),
         })
     }
-    const lines = [...m.values()].map((l) => ({ ...l, clientName: c.name, bizNo: c.biz_no, ownCode: c.boryung_own_code }))
+    const lines = [...m.values()].map((l) => ({ ...l, clientName: c.name, bizNo: c.biz_no, ownCode: c.boryung_own_code, rxType: c.rx_type }))
     downloadBlob(await buildBoryungWorkbook(ym, '원외', lines), `보령_${ym.slice(2, 4)}년${Number(ym.slice(5))}월_처방입력_${c.name}.xlsx`)
   }
 
