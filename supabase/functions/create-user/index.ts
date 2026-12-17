@@ -1,7 +1,8 @@
 // 관리자만 호출 가능.
 //  - 새 사용자 만들기: 관리자가 정한 비밀번호(8자 이상)로, 비우면 임시 비밀번호를 만들어 돌려준다 (메일 발송 설정 없이 사용, 관리자가 카톡 등으로 전달)
 //    이메일 없이 아이디만으로도 만들 수 있다 (가짜 주소 아이디@noemail.invalid, 비밀번호 찾기 메일 불가)
-//  - action: 'reset-password' → 그 사용자의 임시 비밀번호 새로 만들기
+//  - action: 'reset-password' → 비밀번호 바꾸기 (password 를 주면 그걸로, 없으면 임시 비밀번호)
+//  - action: 'update-email'   → 로그인 이메일 바꾸기
 // Supabase 대시보드 → Edge Functions → create-user → Code 에 통째로 붙여 넣고 Deploy.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
@@ -40,6 +41,18 @@ Deno.serve(async (req) => {
 
   const given = body.password ? String(body.password) : ''
   if (given && given.length < 8) return json({ error: '비밀번호는 8자 이상이어야 합니다.' }, 400)
+
+  if (body.action === 'update-email') {
+    if (!body.userId) return json({ error: '사용자를 골라 주세요.' }, 400)
+    const { data: prof } = await admin.from('profiles').select('login_id').eq('id', body.userId).maybeSingle()
+    const email = body.email ? String(body.email).trim() : prof?.login_id ? `${prof.login_id}@noemail.invalid` : ''
+    if (!email) return json({ error: '이메일이 없으면 아이디가 있어야 합니다.' }, 400)
+    const { error } = await admin.auth.admin.updateUserById(body.userId, { email, email_confirm: true })
+    if (error) return json({ error: error.message }, 400)
+    const up = await admin.from('profiles').update({ email }).eq('id', body.userId)
+    if (up.error) return json({ error: up.error.message }, 400)
+    return json({ ok: true })
+  }
 
   if (body.action === 'reset-password') {
     if (!body.userId) return json({ error: '사용자를 골라 주세요.' }, 400)
