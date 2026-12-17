@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { supabase, errText, ROLE_LABEL, type Profile, type Role } from '../lib/supabase'
 import { useLoad, q, loadPartners } from '../lib/data'
+import { useAuth } from '../lib/auth'
 
 interface Link {
   profile_id: string
@@ -8,6 +9,7 @@ interface Link {
 }
 
 export default function Users() {
+  const { profile: me } = useAuth()
   const [form, setForm] = useState({ email: '', loginId: '', name: '', role: 'dealer' as Role, partnerIds: [] as string[] })
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
@@ -163,7 +165,7 @@ export default function Users() {
                   </td>
                   <td>{p.email.endsWith('@noemail.invalid') ? <span className="muted">(이메일 없음)</span> : p.email}</td>
                   <td>
-                    <select value={p.role} onChange={(e) => update(p.id, { role: e.target.value as Role })}>
+                    <select value={p.role} disabled={p.id === me?.id} title={p.id === me?.id ? '본인 역할은 바꿀 수 없어요' : undefined} onChange={(e) => update(p.id, { role: e.target.value as Role })}>
                       {(Object.keys(ROLE_LABEL) as Role[]).map((r) => (
                         <option key={r} value={r}>
                           {ROLE_LABEL[r]}
@@ -181,7 +183,7 @@ export default function Users() {
                       ))}
                   </td>
                   <td>
-                    <input type="checkbox" checked={p.active} onChange={(e) => update(p.id, { active: e.target.checked })} />
+                    <input type="checkbox" checked={p.active} disabled={p.id === me?.id} title={p.id === me?.id ? '본인 계정은 끌 수 없어요' : undefined} onChange={(e) => update(p.id, { active: e.target.checked })} />
                   </td>
                   <td>
                     <button className="secondary small" onClick={() => resetPassword(p)}>
