@@ -1,4 +1,8 @@
-import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
+import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import {
+  Home as HomeIcon, Building2, Users as UsersIcon, Hospital, KeyRound, Pill, ShieldCheck, Camera, PenLine,
+  BarChart3, CalendarClock, Upload, ListChecks, Receipt, History, ChevronDown, LogOut, type LucideIcon,
+} from 'lucide-react'
 import { useAuth } from './lib/auth'
 import { configured, supabase, ROLE_LABEL } from './lib/supabase'
 import Login from './pages/Login'
@@ -22,56 +26,58 @@ import Settlements, { SettlementDetail } from './pages/Settlements'
 interface MenuItem {
   to: string
   label: string
+  icon?: LucideIcon
   show: 'all' | 'internal' | 'staff' | 'admin' | 'dealer'
 }
 
 const MENU: { group: string; items: MenuItem[] }[] = [
-  { group: '', items: [{ to: '/', label: '홈', show: 'all' }] },
+  { group: '', items: [{ to: '/', icon: HomeIcon, label: '홈', show: 'all' }] },
   {
     group: '00 기준정보',
     items: [
-      { to: '/company', label: '회사정보·사업자등록증', show: 'all' },
-      { to: '/partners', label: '담당업체', show: 'internal' },
-      { to: '/clients', label: '거래처', show: 'all' },
-      { to: '/users', label: '사용자·권한', show: 'admin' },
+      { to: '/company', icon: Building2, label: '회사정보·사업자등록증', show: 'all' },
+      { to: '/partners', icon: UsersIcon, label: '담당업체', show: 'internal' },
+      { to: '/clients', icon: Hospital, label: '거래처', show: 'all' },
+      { to: '/users', icon: KeyRound, label: '사용자·권한', show: 'admin' },
     ],
   },
-  { group: '02 제품리스트', items: [{ to: '/products', label: '제품·요율표', show: 'all' }] },
-  { group: '03 필터링', items: [{ to: '/filtering', label: '거래처 필터링', show: 'all' }] },
+  { group: '02 제품리스트', items: [{ to: '/products', icon: Pill, label: '제품·요율표', show: 'all' }] },
+  { group: '03 필터링', items: [{ to: '/filtering', icon: ShieldCheck, label: '거래처 필터링', show: 'all' }] },
   {
     group: '04 월별통계',
     items: [
-      { to: '/photos', label: '통계 사진', show: 'all' },
-      { to: '/entry', label: '통계 입력·검수', show: 'internal' },
-      { to: '/my-stats', label: '내 통계', show: 'dealer' },
-      { to: '/my-stats', label: '통계 보기 (전체)', show: 'internal' },
-      { to: '/missing', label: '마감·미제출처', show: 'all' },
+      { to: '/photos', icon: Camera, label: '통계 사진', show: 'all' },
+      { to: '/entry', icon: PenLine, label: '통계 입력·검수', show: 'internal' },
+      { to: '/my-stats', icon: BarChart3, label: '내 통계', show: 'dealer' },
+      { to: '/my-stats', icon: BarChart3, label: '통계 보기 (전체)', show: 'internal' },
+      { to: '/missing', icon: CalendarClock, label: '마감·미제출처', show: 'all' },
     ],
   },
   {
     group: '05 보령제출',
     items: [
-      { to: '/boryung', label: '보령 제출', show: 'internal' },
-      { to: '/submitted', label: '보령 제출현황', show: 'all' },
+      { to: '/boryung', icon: Upload, label: '보령 제출', show: 'internal' },
+      { to: '/submitted', icon: ListChecks, label: '보령 제출현황', show: 'all' },
     ],
   },
   {
     group: '06 정산',
     items: [
-      { to: '/settlements', label: '정산서', show: 'internal' },
-      { to: '/settlements', label: '내 정산서·계산서', show: 'dealer' },
+      { to: '/settlements', icon: Receipt, label: '정산서', show: 'internal' },
+      { to: '/settlements', icon: Receipt, label: '내 정산서·계산서', show: 'dealer' },
     ],
   },
-  { group: '기록', items: [{ to: '/audit', label: '변경 기록', show: 'admin' }] },
+  { group: '기록', items: [{ to: '/audit', icon: History, label: '변경 기록', show: 'admin' }] },
 ]
 
 export default function App() {
   const auth = useAuth()
+  const loc = useLocation()
 
   if (!configured) {
     return (
       <div className="center-box">
-        <h1>(보령)유안메디 CSO</h1>
+        <h1>유안메디 CSO</h1>
         <p>데이터베이스 연결 정보가 아직 없습니다. 설치 안내(README)를 따라 .env 를 채워 주세요.</p>
       </div>
     )
@@ -112,37 +118,59 @@ export default function App() {
     (s === 'dealer' && auth.isDealer)
 
   return (
-    <div className="layout">
-      <aside className="sidebar">
-        <div className="brand">(보령)유안메디 CSO</div>
-        {MENU.map((g) => {
-          const items = g.items.filter((i) => can(i.show))
-          if (!items.length) return null
-          return (
-            <div key={g.group} className="nav-group">
-              {g.group && <div className="nav-title">{g.group}</div>}
-              {items.map((i) => (
-                <NavLink key={i.to} to={i.to} end className="nav-link">
-                  {i.label}
-                </NavLink>
-              ))}
-            </div>
-          )
-        })}
-        <div className="me">
-          <div>{auth.profile.name || auth.profile.email}</div>
-          <div className="muted">
-            {ROLE_LABEL[auth.profile.role]}
-            {auth.myPartners.length > 0 && ` · ${auth.myPartners.map((p) => p.name).join(', ')}`}
-          </div>
-          <NavLink to="/set-password" className="link" style={{ marginRight: 8 }}>
-            비밀번호 변경
+    <div className="layout-top">
+      <header className="topbar">
+        <div className="topbar-in">
+          <NavLink to="/" className="brand">
+            <span className="brand-mark">U</span>유안메디 CSO
           </NavLink>
-          <button className="link" onClick={() => supabase.auth.signOut()}>
-            로그아웃
-          </button>
+          <nav className="topnav">
+            {MENU.map((g) => {
+              const items = g.items.filter((i) => can(i.show))
+              if (!items.length) return null
+              const label = g.group ? g.group.replace(/^\d+\s*/, '') : '홈'
+              const active = items.some((i) => (i.to === '/' ? loc.pathname === '/' : loc.pathname.startsWith(i.to)))
+              if (items.length === 1)
+                return (
+                  <NavLink key={label} to={items[0].to} end={items[0].to === '/'} className={`top-link${active ? ' on' : ''}`}>
+                    {label}
+                  </NavLink>
+                )
+              return (
+                <div key={label} className="top-group" tabIndex={0}>
+                  <span className={`top-link${active ? ' on' : ''}`}>
+                    {label} <ChevronDown size={14} />
+                  </span>
+                  <div className="dropdown">
+                    {items.map((i) => (
+                      <NavLink key={i.to + i.label} to={i.to} end className="drop-link" onClick={() => (document.activeElement as HTMLElement)?.blur()}>
+                        {i.icon && <i.icon size={16} strokeWidth={1.8} />}
+                        {i.label}
+                      </NavLink>
+                    ))}
+                  </div>
+                </div>
+              )
+            })}
+          </nav>
+          <div className="top-group me-menu" tabIndex={0}>
+            <span className="top-link">
+              {auth.profile.name || auth.profile.login_id || auth.profile.email} · {ROLE_LABEL[auth.profile.role]} <ChevronDown size={14} />
+            </span>
+            <div className="dropdown right">
+              {auth.myPartners.length > 0 && <div className="drop-note">{auth.myPartners.map((p) => p.name).join(', ')}</div>}
+              <NavLink to="/set-password" className="drop-link">
+                <KeyRound size={16} strokeWidth={1.8} />
+                비밀번호 변경
+              </NavLink>
+              <button className="drop-link" onClick={() => supabase.auth.signOut()}>
+                <LogOut size={16} strokeWidth={1.8} />
+                로그아웃
+              </button>
+            </div>
+          </div>
         </div>
-      </aside>
+      </header>
       <main className="content">
         <Routes>
           <Route path="/" element={<Home />} />

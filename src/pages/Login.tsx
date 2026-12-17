@@ -42,7 +42,7 @@ export default function Login() {
 
   return (
     <form className="center-box" onSubmit={login}>
-      <h1>(보령)유안메디 CSO</h1>
+      <h1>유안메디 CSO</h1>
       <div style={{ display: 'grid', gap: 8 }}>
         <input placeholder="이메일 또는 아이디" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <input type="password" placeholder="비밀번호" value={password} onChange={(e) => setPassword(e.target.value)} required />

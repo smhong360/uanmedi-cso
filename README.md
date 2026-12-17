@@ -1,4 +1,4 @@
-# (보령)유안메디 CSO
+# 유안메디 CSO
 
 여러 사람이 함께 쓰는 CSO 관리 프로그램. 설계안: https://claude.ai/artifact/5t55LGPPDMd5ET76HZnUza
 
