@@ -35,7 +35,7 @@ a:hover { text-decoration: underline; }
 .topbar-in { max-width: 1280px; margin: 0 auto; height: 64px; display: flex; align-items: center; gap: 28px; padding: 0 24px; }
 .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 18px; color: var(--ink); white-space: nowrap; }
 .brand:hover { text-decoration: none; }
-.brand-mark { width: 28px; height: 28px; border-radius: 8px; background: var(--brand); color: #fff; display: grid; place-items: center; font-size: 13px; }
+.brand-mark { width: 30px; height: 30px; display: block; }
 .topnav { display: flex; gap: 2px; flex: 1; }
 .top-link { display: inline-flex; align-items: center; gap: 4px; padding: 8px 14px; border-radius: 8px; font-size: 14.5px; font-weight: 500; color: var(--ink2); cursor: pointer; white-space: nowrap; }
 .top-link:hover { background: #f4f6f8; text-decoration: none; }

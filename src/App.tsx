@@ -122,7 +122,7 @@ export default function App() {
       <header className="topbar">
         <div className="topbar-in">
           <NavLink to="/" className="brand">
-            <span className="brand-mark">U</span>유안메디 CSO
+            <img className="brand-mark" src="/logo.svg" alt="유안메디" />유안메디 CSO
           </NavLink>
           <nav className="topnav">
             {MENU.map((g) => {
