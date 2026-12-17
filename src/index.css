@@ -183,3 +183,30 @@ button.icon { padding: 6px 8px; display: grid; place-items: center; }
   .side-panel { position: static; max-height: none; }
 }
 .master-detail td { white-space: nowrap; }
+
+/* 날짜 고르기 (보령 방식: 제목을 누르면 일 → 월 → 년) */
+.dp { position: relative; width: 100%; }
+.dp-input { display: flex; align-items: center; position: relative; }
+.dp-input input { padding-right: 32px !important; }
+.dp-btn { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); background: none; border: 0; color: var(--ink2); padding: 4px 6px; cursor: pointer; box-shadow: none; }
+.dp-btn:hover { color: var(--brand); background: var(--brand-tint); }
+.dp-pop { position: fixed; z-index: 200; width: 264px; background: #fff; border: 1px solid #dfe3ea; border-radius: 12px; box-shadow: 0 10px 30px rgba(16, 24, 40, 0.16); padding: 10px; }
+.dp-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.dp-nav, .dp-title, .dp-cell, .dp-link { background: none; border: 0; box-shadow: none; color: var(--ink); cursor: pointer; font: inherit; }
+.dp-nav { padding: 4px 6px; border-radius: 6px; }
+.dp-title { font-weight: 700; font-size: 14px; padding: 4px 10px; border-radius: 6px; }
+.dp-nav:hover, .dp-title:not(:disabled):hover, .dp-cell:hover { background: var(--brand-tint); color: var(--brand); }
+.dp-title:disabled { cursor: default; color: var(--ink); opacity: 1; }
+.dp-grid { display: grid; gap: 4px; }
+.dp-grid.four { grid-template-columns: repeat(4, 1fr); }
+.dp-grid.four .dp-cell { padding: 12px 0; font-size: 13.5px; }
+.dp-grid.seven { grid-template-columns: repeat(7, 1fr); }
+.dp-week { text-align: center; font-size: 11.5px; color: var(--ink2); padding: 2px 0; }
+.dp-cell { border-radius: 8px; padding: 6px 0; font-size: 13px; text-align: center; }
+.dp-cell.now { box-shadow: inset 0 0 0 1px var(--brand); }
+.dp-cell.on { background: var(--brand) !important; color: #fff !important; }
+.dp-cell.sun, .dp-week.sun { color: #d33; }
+.dp-cell.sat, .dp-week.sat { color: #2563eb; }
+.dp-foot { display: flex; justify-content: space-between; margin-top: 8px; padding-top: 8px; border-top: 1px solid #eef0f4; }
+.dp-link { font-size: 12.5px; color: var(--brand); padding: 2px 4px; }
+.dp-link.muted { color: var(--ink2); }

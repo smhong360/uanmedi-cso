@@ -2,15 +2,17 @@ import { useEffect, useMemo, useState } from 'react'
 import { X, Search, Paperclip, Download } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { supabase, errText, type Client } from '../lib/supabase'
+import DatePicker from '../components/DatePicker'
 import { useLoad, loadClients, loadPartners, q, safeKey, signedUrl } from '../lib/data'
 
 type C = Client & { memo?: string | null }
 
-const KINDS = ['의원', '병원', '종합병원', '요양병원', '한의원', '치과', '약국', '기타']
+// 보령 거래처수정 창과 같은 순서
+const KINDS = ['제약회사', '도매상', '약국', '종합병원', '의원', '보건소', '의료기,시약', '기타', '병원', '현매', '상급종합병원', '요양병원', '치과병원', '치과의원', '조산원', '보건지소', '보건진료소', '한방병원', '한의원', '편의점', '보건의료원', '모자보건센타', '정신요양병원']
 const BEDS = ['병상없음', '30병상 미만', '30~99병상', '100~299병상', '300병상 이상']
-const RX = ['처방(EDI)', '조제']
-const PAY = ['일반 거래처', '이관처', '신규처']
-const CLASS = ['없음']
+const RX = ['처방(EDI)', '약국조제', '수기', '공급내역', '도매매출', '거래명세서', '기타']
+const PAY = ['일반 거래처', '이관처']
+const CLASS = ['없음', 'CSO', '로컬', '도매']
 const DEPTS = ['일반의', '내과', '가정의학과', '소아청소년과', '정형외과', '재활의학과', '신경외과', '산부인과', '이비인후과', '피부과', '비뇨의학과', '안과', '외과', '신경과', '정신건강의학과', '마취통증의학과', '영상의학과']
 
 const blank = (code: string): Partial<C> => ({
@@ -194,9 +196,18 @@ function ClientPanel(props: {
       {opts.required && !ro && <i className="req">*</i>}
     </span>
   )
+  const date = (k: keyof C, month = false) => (
+    <DatePicker
+      month={month}
+      readOnly={ro}
+      value={f[k] as string | null | undefined}
+      onChange={(v) => set(k, v as never)}
+    />
+  )
   const sel = (k: keyof C, options: string[], allowEmpty = false) => (
     <select disabled={ro} value={(f[k] as string | null | undefined) ?? ''} onChange={(e) => set(k, (e.target.value || null) as never)}>
       {allowEmpty && <option value="">-</option>}
+      {f[k] && !options.includes(f[k] as string) && <option>{f[k] as string}</option>}
       {options.map((o) => (
         <option key={o}>{o}</option>
       ))}
@@ -305,7 +316,7 @@ function ClientPanel(props: {
           <label>대표자명</label>
           {txt('ceo')}
           <label>거래시작일자</label>
-          {txt('start_date', { type: 'date' })}
+          {date('start_date')}
 
           <label>업태</label>
           {txt('biz_type')}
@@ -358,25 +369,18 @@ function ClientPanel(props: {
           <label>휴폐업구분</label>
           {sel('closed_type', ['휴업', '폐업'], true)}
           <label>휴폐업일자</label>
-          {txt('closed_on', { type: 'date' })}
+          {date('closed_on')}
 
           <label>허용 제조사/제품</label>
           <div className="span3">{txt('allowed_products', { placeholder: '일부 품목만 허용될 때 (예: 보령 카나브, 듀카브)' })}</div>
 
           <label>거래처구분</label>
-          {txt('client_class', { list: 'class-list' })}
+          {sel('client_class', CLASS)}
           <label>지급유형</label>
-          {txt('pay_type', { list: 'pay-list' })}
+          {sel('pay_type', PAY)}
 
           <label>처방시작월</label>
-          <span className="field-wrap">
-            <input
-              type="month"
-              readOnly={ro}
-              value={f.rx_start_month?.slice(0, 7) ?? ''}
-              onChange={(e) => set('rx_start_month', e.target.value ? `${e.target.value}-01` : null)}
-            />
-          </span>
+          {date('rx_start_month', true)}
           <span />
           <span />
 
@@ -427,8 +431,7 @@ function ClientPanel(props: {
           )}
         </div>
         <datalist id="dept-list">{DEPTS.map((d) => <option key={d} value={d} />)}</datalist>
-        <datalist id="pay-list">{PAY.map((d) => <option key={d} value={d} />)}</datalist>
-        <datalist id="class-list">{CLASS.map((d) => <option key={d} value={d} />)}</datalist>
+
 
         {msg && <div className={`msg ${msg.ok ? '' : 'error'}`}>{msg.text}</div>}
         {!ro && (
