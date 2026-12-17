@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { X, Search, Paperclip, Download } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { X, Search, Paperclip } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { supabase, errText, type Client } from '../lib/supabase'
 import DatePicker from '../components/DatePicker'
@@ -182,6 +182,15 @@ function ClientPanel(props: {
     return () => window.removeEventListener('keydown', onKey)
   }, [props])
 
+  // 수정 창 아래쪽이 화면 밖이면 창 전체가 보이게 페이지를 올려요
+  const panel = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const el = panel.current
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    if (r.bottom > window.innerHeight) window.scrollBy({ top: Math.min(r.top - 76, r.bottom - window.innerHeight + 8), behavior: 'smooth' })
+  }, [props.c.id])
+
   const set = <K extends keyof C>(k: K, v: C[K] | null) => setF((x) => ({ ...x, [k]: v }))
   const txt = (k: keyof C, opts: { required?: boolean; placeholder?: string; list?: string; type?: string } = {}) => (
     <span className="field-wrap">
@@ -290,9 +299,12 @@ function ClientPanel(props: {
   }
 
   return (
-    <aside className="side-panel">
+    <aside className="side-panel" ref={panel}>
       <div className="side-head">
-        <b>{isNew ? '거래처 추가' : ro ? '거래처 정보' : '거래처 수정'}</b>
+        <b>
+          {isNew ? '거래처 추가' : ro ? '거래처 정보' : '거래처 수정'}
+          <span className="side-hint">Esc 닫기</span>
+        </b>
         <button className="link" onClick={props.onClose} aria-label="닫기" style={{ color: '#fff' }}>
           <X size={18} />
         </button>
@@ -381,50 +393,44 @@ function ClientPanel(props: {
 
           <label>처방시작월</label>
           {date('rx_start_month', true)}
-          <span />
-          <span />
-
           <label>비고</label>
-          <div className="span3">{txt('note')}</div>
+          {txt('note')}
 
           {!props.isDealer && (
             <>
               <label>내부 메모</label>
-              <div className="span3">
-                <input
-                  readOnly={ro}
-                  placeholder="딜러에게 안 보여요"
-                  value={f.memo ?? ''}
-                  onChange={(e) => setF((x) => ({ ...x, memo: e.target.value }))}
-                />
-              </div>
-            </>
-          )}
-
-          {!props.isDealer && !isNew && (
-            <>
+              <input
+                readOnly={ro}
+                placeholder="딜러에게 안 보여요"
+                value={f.memo ?? ''}
+                onChange={(e) => setF((x) => ({ ...x, memo: e.target.value }))}
+              />
               <label>첨부파일</label>
-              <div className="span3">
-                {(files.data ?? []).map((x) => (
-                  <div key={x.id} className="row file-row">
-                    <Paperclip size={14} />
-                    <button className="link" onClick={() => openFile(x.storage_path)}>
-                      {x.file_name}
-                    </button>
-                    <span className="muted">{x.uploaded_at.slice(0, 10)}</span>
+              <div className="file-cell">
+                {isNew ? (
+                  <span className="muted small">저장 후 올릴 수 있어요</span>
+                ) : (
+                  <>
+                    {(files.data ?? []).map((x) => (
+                      <div key={x.id} className="row file-row" title={x.file_name}>
+                        <Paperclip size={13} />
+                        <button className="link file-name" onClick={() => openFile(x.storage_path)}>
+                          {x.file_name}
+                        </button>
+                        {!ro && (
+                          <button className="link muted" onClick={() => archiveFile(x.id)}>
+                            빼기
+                          </button>
+                        )}
+                      </div>
+                    ))}
                     {!ro && (
-                      <button className="link muted" onClick={() => archiveFile(x.id)}>
-                        빼기
-                      </button>
+                      <label className="file-pick">
+                        + 파일 올리기
+                        <input type="file" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+                      </label>
                     )}
-                    <Download size={13} className="muted" />
-                  </div>
-                ))}
-                {!ro && (
-                  <label className="file-pick">
-                    + 파일 올리기
-                    <input type="file" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
-                  </label>
+                  </>
                 )}
               </div>
             </>
@@ -434,8 +440,9 @@ function ClientPanel(props: {
 
 
         {msg && <div className={`msg ${msg.ok ? '' : 'error'}`}>{msg.text}</div>}
-        {!ro && (
-          <div className="row" style={{ marginTop: 14 }}>
+      </div>
+      {!ro && (
+          <div className="row side-foot">
             <button disabled={busy} onClick={save}>
               {busy ? '저장 중…' : '저장'}
             </button>
@@ -448,9 +455,7 @@ function ClientPanel(props: {
               </button>
             )}
           </div>
-        )}
-        {!isNew && <p className="muted" style={{ marginTop: 10 }}>코드 {f.code} · Esc 를 누르면 닫혀요</p>}
-      </div>
+      )}
     </aside>
   )
 }
