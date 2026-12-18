@@ -20,10 +20,19 @@ jobs:
             echo "::error::SUPABASE_ACCESS_TOKEN 비밀값이 없어요. GitHub 저장소 Settings > Secrets and variables > Actions 에 등록해 주세요."
             exit 1
           fi
-      - uses: supabase/setup-cli@v1
-        with:
-          version: latest
-      - name: create-user 배포 (로그인한 관리자만 호출)
-        run: supabase functions deploy create-user --project-ref "$PROJECT_REF" --use-api
-      - name: login-id 배포 (로그인 전에 호출하므로 JWT 확인 끔)
-        run: supabase functions deploy login-id --project-ref "$PROJECT_REF" --no-verify-jwt --use-api
+      # Supabase 관리 API 로 바로 올려요 (프로젝트 전용 토큰도 사용 가능)
+      - name: 함수 배포
+        run: |
+          deploy() {
+            slug=$1; verify=$2
+            echo "=== $slug (verify_jwt=$verify)"
+            code=$(curl -sS -o /tmp/out -w "%{http_code}" -X POST \
+              "https://api.supabase.com/v1/projects/$PROJECT_REF/functions/deploy?slug=$slug" \
+              -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+              -F "metadata={\"entrypoint_path\":\"index.ts\",\"name\":\"$slug\",\"verify_jwt\":$verify};type=application/json" \
+              -F "file=@supabase/functions/$slug/index.ts;filename=index.ts;type=application/typescript")
+            echo "status $code"; head -c 400 /tmp/out; echo
+            [ "$code" -ge 200 ] && [ "$code" -lt 300 ]
+          }
+          deploy create-user true
+          deploy login-id false
