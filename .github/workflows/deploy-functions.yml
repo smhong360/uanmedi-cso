@@ -1,0 +1,29 @@
+# 엣지 함수 자동 배포: supabase/functions 가 바뀌면 Supabase 에 바로 올려요.
+# 필요한 비밀값: SUPABASE_ACCESS_TOKEN (supabase.com > Account > Access Tokens 에서 만든 토큰)
+name: 함수 배포
+on:
+  push:
+    branches: [main]
+    paths: ['supabase/functions/**']
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PROJECT_REF: oowlvglovrnemyupcjls
+    steps:
+      - uses: actions/checkout@v4
+      - name: 비밀값 확인
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "::error::SUPABASE_ACCESS_TOKEN 비밀값이 없어요. GitHub 저장소 Settings > Secrets and variables > Actions 에 등록해 주세요."
+            exit 1
+          fi
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: create-user 배포 (로그인한 관리자만 호출)
+        run: supabase functions deploy create-user --project-ref "$PROJECT_REF" --use-api
+      - name: login-id 배포 (로그인 전에 호출하므로 JWT 확인 끔)
+        run: supabase functions deploy login-id --project-ref "$PROJECT_REF" --no-verify-jwt --use-api
