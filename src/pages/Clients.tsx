@@ -255,11 +255,11 @@ export default function Clients() {
           <input value={draft.own} onChange={(e) => dq('own', e.target.value)} />
           <label>비고</label>
           <input value={draft.note} onChange={(e) => dq('note', e.target.value)} />
+          <span />
           <label className="check-cell">
             <input type="checkbox" checked={draft.archived} onChange={(e) => dq('archived', e.target.checked)} />
-            보관 포함 조회
+            삭제건 포함 조회
           </label>
-          <span />
         </div>
         <div className="search-actions">
           <button onClick={runSearch} title="F1 또는 Enter">
@@ -487,7 +487,7 @@ function ClientPanel(props: {
   }
 
   async function archive(on: boolean) {
-    if (on && !window.confirm(`${f.name}을(를) 보관할까요? 목록과 미제출 확인에서 빠지고, 지난 통계·정산 기록은 그대로 남아요.`)) return
+    if (on && !window.confirm(`${f.name}을(를) 삭제할까요? 목록과 미제출 확인에서 빠지고, 지난 통계·정산 기록은 그대로 남아요. '삭제건 포함 조회'로 다시 찾아 되살릴 수 있어요.`)) return
     const r = await supabase.from('clients').update({ archived_at: on ? new Date().toISOString() : null }).eq('id', props.c.id!)
     if (r.error) return setMsg({ ok: false, text: errText(r.error) })
     await props.onSaved(props.c.id!)
@@ -524,7 +524,7 @@ function ClientPanel(props: {
         </button>
       </div>
       <div className="side-body">
-        {f.archived_at && <div className="msg error">보관된 거래처예요.</div>}
+        {f.archived_at && <div className="msg error">삭제된 거래처예요. 아래 '삭제 취소'로 되살릴 수 있어요.</div>}
         <div className="form4">
           <label>코드</label>
           {txt('code', { required: true })}
@@ -671,7 +671,7 @@ function ClientPanel(props: {
             </button>
             {!isNew && (
               <button className="secondary" style={{ marginLeft: 'auto', color: f.archived_at ? undefined : 'var(--bad)' }} onClick={() => archive(!f.archived_at)}>
-                {f.archived_at ? '보관 해제' : '보관'}
+                {f.archived_at ? '삭제 취소' : '삭제'}
               </button>
             )}
           </div>
