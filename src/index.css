@@ -278,3 +278,14 @@ button.icon { padding: 6px 8px; display: grid; place-items: center; }
 .cf-join input { width: auto; margin: 0; }
 .cf-hint { font-size: 12px; color: var(--ink2); line-height: 1.6; }
 .cf-modal .cf-foot { padding: 0 16px; }
+
+/* 통계관리: 위 목록 + 아래 품목 상세 */
+.stat-top { max-height: calc(55vh - 120px); min-height: 160px; }
+.stat-detail { max-height: calc(45vh - 40px); min-height: 140px; }
+.detail-head { display: flex; gap: 10px; align-items: baseline; margin: 12px 2px 6px; font-size: 14px; }
+.wide-list tfoot td { position: sticky; bottom: 0; background: #f4f6fb; font-weight: 700; border-top: 1px solid #dfe3ea; }
+.wide-list .num { text-align: right; }
+.search-grid .range { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.search-grid .range .dp { min-width: 0; }
+.search-grid.stat-grid { grid-template-columns: 70px 250px repeat(4, 78px minmax(0, 1fr)); }
+.wide-list tfoot td.sticky-col { background: #f4f6fb; }

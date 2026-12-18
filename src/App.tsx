@@ -2,6 +2,7 @@ import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import {
   Home as HomeIcon, Building2, Users as UsersIcon, Hospital, KeyRound, Pill, ShieldCheck, Camera, PenLine,
   BarChart3, CalendarClock, Upload, ListChecks, Receipt, History, ChevronDown, LogOut, type LucideIcon,
+  ClipboardList,
 } from 'lucide-react'
 import { useAuth } from './lib/auth'
 import { configured, supabase, ROLE_LABEL } from './lib/supabase'
@@ -17,6 +18,7 @@ import Photos from './pages/Photos'
 import StatEntry from './pages/StatEntry'
 import Missing from './pages/Missing'
 import MyStats from './pages/MyStats'
+import StatManage from './pages/StatManage'
 import Audit from './pages/Audit'
 import Filtering from './pages/Filtering'
 import Boryung from './pages/Boryung'
@@ -47,6 +49,7 @@ const MENU: { group: string; items: MenuItem[] }[] = [
     group: '04 월별통계',
     items: [
       { to: '/photos', icon: Camera, label: '통계 사진', show: 'all' },
+      { to: '/stats', icon: ClipboardList, label: '통계관리', show: 'internal' },
       { to: '/entry', icon: PenLine, label: '통계 입력·검수', show: 'internal' },
       { to: '/my-stats', icon: BarChart3, label: '내 통계', show: 'dealer' },
       { to: '/my-stats', icon: BarChart3, label: '통계 보기 (전체)', show: 'internal' },
@@ -182,6 +185,7 @@ export default function App() {
           {!auth.isDealer && <Route path="/partners" element={<Partners />} />}
           {!auth.isDealer && <Route path="/entry" element={<StatEntry />} />}
           <Route path="/my-stats" element={<MyStats />} />
+          <Route path="/stats" element={<StatManage />} />
           <Route path="/filtering" element={<Filtering />} />
           <Route path="/submitted" element={<MySubmitted />} />
           <Route path="/settlements" element={<Settlements />} />
