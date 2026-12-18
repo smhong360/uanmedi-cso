@@ -23,6 +23,7 @@ function ddayBadge(d: string) {
   if (n === 0) return <span className="badge bad">오늘 마감</span>
   return <span className="badge bad">{-n}일 지남</span>
 }
+const doneBadge = <span className="badge good">완료</span>
 const settleBadge = (s?: Settle) =>
   !s ? (
     <span className="badge">정산 전</span>
@@ -50,6 +51,16 @@ export default function Home() {
       auth.isDealer ? Promise.resolve(auth.myPartners) : loadPartners(),
       q<{ partner_id: string | null }[]>(supabase.from('clients').select('partner_id').is('archived_at', null)),
     ])
+    // 보령 제출 완료 여부: 이 달 보령 제출대상 통계가 모두 제출됐는지 (내부만)
+    let boryungLeft = -1
+    if (!auth.isDealer) {
+      const [targets, subRows] = await Promise.all([
+        q<{ id: string }[]>(supabase.from('stat_rows_internal').select('id').eq('rx_month', month).eq('boryung_target', true).is('archived_at', null)).catch(() => []),
+        q<{ stat_row_id: string }[]>(supabase.from('stat_rows_submission').select('stat_row_id')).catch(() => []),
+      ])
+      const done = new Set(subRows.map((r) => r.stat_row_id))
+      boryungLeft = targets.length === 0 ? -1 : targets.filter((t) => !done.has(t.id)).length
+    }
     const sum = new Map<string, number>()
     for (const r of submitted) sum.set(r.partner_id, (sum.get(r.partner_id) ?? 0) + Number(r.amount))
     const cnt = new Map<string, number>()
@@ -67,6 +78,8 @@ export default function Home() {
       settles: new Map(settles.map((s) => [s.partner_id, s])),
       payTotal: settles.reduce((s, r) => s + Number(r.pay_total), 0),
       drafts: settles.filter((s) => s.status === '작성중').length,
+      settleCount: settles.length,
+      boryungLeft,
       toCheck: settles.filter((s) => s.status === '확정').length,
       partners,
     }
@@ -165,24 +178,35 @@ export default function Home() {
                 {data?.setting?.deadline ? '' : ' · 5영업일'}
               </div>
             </div>
-            {ddayBadge(deadline)}
+            {data && data.missing === 0 ? doneBadge : ddayBadge(deadline)}
           </Link>
           {!auth.isDealer && (
             <Link to="/missing" className="todo" style={{ color: 'inherit', textDecoration: 'none' }}>
               <div>
                 <div className="tl">보령 제출 마감</div>
-                <div className="ts">{boryungDeadline ? fmtDate(boryungDeadline) : '보령 공지 날짜를 넣어 주세요'}</div>
+                <div className="ts">
+                  {boryungDeadline ? fmtDate(boryungDeadline) : '보령 공지 날짜를 넣어 주세요'}
+                  {data && data.boryungLeft > 0 ? ` · 미제출 ${data.boryungLeft}건` : ''}
+                </div>
               </div>
-              {boryungDeadline ? ddayBadge(boryungDeadline) : <span className="badge warn">미입력</span>}
+              {data && data.boryungLeft === 0 ? doneBadge : boryungDeadline ? ddayBadge(boryungDeadline) : <span className="badge warn">미입력</span>}
             </Link>
           )}
-          {!auth.isDealer && (data?.drafts ?? 0) > 0 && (
+          {!auth.isDealer && data && (
             <Link to="/settlements" className="todo" style={{ color: 'inherit', textDecoration: 'none' }}>
               <div>
                 <div className="tl">정산서 확정</div>
-                <div className="ts">작성중인 정산서</div>
+                <div className="ts">
+                  {data.settleCount === 0 ? '아직 만든 정산서가 없어요' : data.drafts > 0 ? '작성중인 정산서' : `정산서 ${data.settleCount}건 모두 확정`}
+                </div>
               </div>
-              <span className="badge blue">{data!.drafts}건</span>
+              {data.settleCount > 0 && data.drafts === 0 ? (
+                doneBadge
+              ) : data.drafts > 0 ? (
+                <span className="badge blue">{data.drafts}건</span>
+              ) : (
+                <span className="badge">미작성</span>
+              )}
             </Link>
           )}
           {auth.isDealer && (data?.toCheck ?? 0) > 0 && (
