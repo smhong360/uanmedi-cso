@@ -63,7 +63,7 @@ const MENU: { group: string; items: MenuItem[] }[] = [
     group: '05 보령제출',
     items: [
       { to: '/boryung', icon: Upload, label: '보령 제출', show: 'internal' },
-      { to: '/submitted', icon: ListChecks, label: '보령 제출현황', show: 'all' },
+      { to: '/submitted', icon: ListChecks, label: '보령 제출현황', show: 'internal' },
     ],
   },
   {
@@ -192,7 +192,7 @@ export default function App() {
           <Route path="/my-stats" element={<MyStats />} />
           <Route path="/stats" element={<StatManage />} />
           <Route path="/filtering" element={<Filtering />} />
-          <Route path="/submitted" element={<MySubmitted />} />
+          {!auth.isDealer && <Route path="/submitted" element={<MySubmitted />} />}
           <Route path="/settlements" element={<Settlements />} />
           <Route path="/settlements/:id" element={<SettlementDetail />} />
           {!auth.isDealer && <Route path="/boryung" element={<Boryung />} />}

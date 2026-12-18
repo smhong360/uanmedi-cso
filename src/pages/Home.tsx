@@ -115,7 +115,7 @@ export default function Home() {
           입력 대기 사진<b>{data ? `${data.waiting}장` : '…'}</b>
           <div className="sub">통계 사진</div>
         </Link>
-        <Link to="/submitted" className="stat kpi">
+        <Link to={auth.isDealer ? "/settlements" : "/submitted"} className="stat kpi">
           보령 제출 금액<b className="blue">{data ? won(data.submittedTotal) : '…'}</b>
           <div className="sub">원 · {mLabel}</div>
         </Link>
