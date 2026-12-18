@@ -4,6 +4,7 @@ import { useAuth } from '../lib/auth'
 import { supabase, errText, type Client } from '../lib/supabase'
 import DatePicker from '../components/DatePicker'
 import ColumnFilter, { passes, isActive, type ColFilter } from '../components/ColumnFilter'
+import { downloadBlob } from '../lib/boryungExcel'
 import { useLoad, loadClients, loadPartners, q, safeKey, signedUrl } from '../lib/data'
 
 type C = Client & { memo?: string | null; has_file?: boolean }
@@ -27,10 +28,24 @@ const blank = (code: string): Partial<C> => ({
 
 export default function Clients() {
   const { isStaff, isDealer } = useAuth()
-  const [partnerFilter, setPartnerFilter] = useState('')
-  const [kindFilter, setKindFilter] = useState('')
-  const [search, setSearch] = useState('')
-  const [showArchived, setShowArchived] = useState(false)
+  // 보령 '거래처 관리'처럼 조건을 적고 조회(F1) 또는 Enter 로 찾아요
+  const emptyQ = { name: '', biz: '', kind: '', rx: '', addr: '', own: '', partner: '', proof: '', note: '', archived: false }
+  const [draft, setDraft] = useState(emptyQ)
+  const [qry, setQry] = useState(emptyQ)
+  const runSearch = () => setQry(draft)
+  const dq = <K extends keyof typeof emptyQ>(k: K, v: (typeof emptyQ)[K]) => setDraft((x) => ({ ...x, [k]: v }))
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'F1') {
+        e.preventDefault()
+        setQry(draftRef.current)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  const draftRef = useRef(draft)
+  draftRef.current = draft
   const [sel, setSel] = useState<Partial<C> | null>(null)
   const [colFilters, setColFilters] = useState<Record<string, ColFilter | undefined>>({})
 
@@ -57,16 +72,17 @@ export default function Clients() {
   // 보령 거래처 관리 목록과 같은 순서 (없는 칸: SC코드 보류, 부서1~3·CSO업체·심평원지역코드·거래처타입·은행·계좌·E-mail)
   const dt = (v?: string | null) => (v ? v.slice(0, 16).replace('T', ' ') : '')
   const who = (id?: string | null) => (id ? (data?.names.get(id) ?? '') : '')
-  type Col = { h: string; cls?: string; v: (c: C, i: number) => React.ReactNode; f?: (c: C) => string }
+  type Col = { h: string; cls?: string; v: (c: C, i: number) => React.ReactNode; f?: (c: C) => string; t?: (c: C) => string }
   const s_ = (x?: string | null) => x ?? ''
   const cols: Col[] = [
     { h: '순번', cls: 'num', v: (_c, i) => i + 1 },
-    { h: '코드', v: (c) => c.code },
-    { h: '사업자번호', v: (c) => c.biz_no },
-    { h: '자체코드', v: (c) => c.boryung_own_code },
+    { h: '코드', v: (c) => c.code, t: (c) => c.code },
+    { h: '사업자번호', v: (c) => c.biz_no, t: (c) => c.biz_no },
+    { h: '자체코드', v: (c) => c.boryung_own_code, t: (c) => s_(c.boryung_own_code) },
     {
       h: '거래처',
       cls: 'sticky-col',
+      t: (c) => c.name,
       v: (c) => (
         <>
           <b>{c.name}</b>
@@ -76,7 +92,7 @@ export default function Clients() {
     },
     { h: '지급유형', v: (c) => c.pay_type, f: (c) => s_(c.pay_type) },
     { h: '처방시작월', v: (c) => c.rx_start_month?.slice(0, 7), f: (c) => s_(c.rx_start_month?.slice(0, 7)) },
-    { h: '대표자명', v: (c) => c.ceo },
+    { h: '대표자명', v: (c) => c.ceo, t: (c) => s_(c.ceo) },
     { h: '거래처종류', v: (c) => c.kind, f: (c) => c.kind },
     { h: '허용 구분', v: (c) => c.allowed_type, f: (c) => s_(c.allowed_type) },
     { h: '허용 제조사/제품', v: (c) => c.allowed_products, f: (c) => s_(c.allowed_products) },
@@ -90,39 +106,77 @@ export default function Clients() {
           },
         ]),
     { h: '도로명주소', v: (c) => c.address, f: (c) => s_(c.address) },
-    { h: '상세주소', v: (c) => c.address_detail },
+    { h: '상세주소', v: (c) => c.address_detail, t: (c) => s_(c.address_detail) },
     { h: '업태', v: (c) => c.biz_type, f: (c) => s_(c.biz_type) },
     { h: '종목', v: (c) => c.biz_item, f: (c) => s_(c.biz_item) },
-    { h: '전화번호', v: (c) => c.phone },
-    { h: '팩스번호', v: (c) => c.fax },
-    { h: '우편번호', v: (c) => c.zipcode },
+    { h: '전화번호', v: (c) => c.phone, t: (c) => s_(c.phone) },
+    { h: '팩스번호', v: (c) => c.fax, t: (c) => s_(c.fax) },
+    { h: '우편번호', v: (c) => c.zipcode, t: (c) => s_(c.zipcode) },
     { h: '표시과목', v: (c) => c.department, f: (c) => s_(c.department) },
     { h: '병상규모', v: (c) => c.bed_size, f: (c) => s_(c.bed_size) },
-    { h: '요양기관기호', v: (c) => c.care_no },
+    { h: '요양기관기호', v: (c) => c.care_no, t: (c) => s_(c.care_no) },
     { h: '처방/조제구분', v: (c) => c.rx_type, f: (c) => s_(c.rx_type) },
-    { h: '거래시작일자', v: (c) => c.start_date },
+    { h: '거래시작일자', v: (c) => c.start_date, t: (c) => s_(c.start_date) },
     { h: '휴폐업구분', v: (c) => c.closed_type, f: (c) => s_(c.closed_type) },
     { h: '폐업일자', v: (c) => c.closed_on, f: (c) => s_(c.closed_on) },
-    ...(isDealer ? [] : [{ h: '첨부파일', v: (c: C) => (c.has_file ? 'Y' : 'N') }]),
+    ...(isDealer ? [] : [{ h: '첨부파일', v: (c: C) => (c.has_file ? 'Y' : 'N'), t: (c: C) => (c.has_file ? 'Y' : 'N') }]),
     { h: '거래처구분', v: (c) => c.client_class, f: (c) => s_(c.client_class) },
-    { h: '등록일시', v: (c) => dt(c.created_at), f: (c) => s_(c.created_at?.slice(0, 10)) },
+    { h: '등록일시', v: (c) => dt(c.created_at), t: (c) => dt(c.created_at), f: (c) => s_(c.created_at?.slice(0, 10)) },
     ...(isDealer ? [] : [{ h: '등록자', v: (c: C) => who(c.created_by), f: (c: C) => who(c.created_by) }]),
-    { h: '수정일시', v: (c) => dt(c.updated_at), f: (c) => s_(c.updated_at?.slice(0, 10)) },
+    { h: '수정일시', v: (c) => dt(c.updated_at), t: (c) => dt(c.updated_at), f: (c) => s_(c.updated_at?.slice(0, 10)) },
     ...(isDealer ? [] : [{ h: '수정자', v: (c: C) => who(c.updated_by), f: (c: C) => who(c.updated_by) }]),
-    { h: '사용여부', v: (c) => (c.archived_at ? <span className="badge bad">N</span> : 'Y') },
+    { h: '사용여부', v: (c) => (c.archived_at ? <span className="badge bad">N</span> : 'Y'), t: (c) => (c.archived_at ? 'N' : 'Y') },
+    { h: '비고', v: (c) => c.note, f: (c) => s_(c.note) },
   ]
 
+  const has = (v: string | null | undefined, w: string) => !w.trim() || (v ?? '').toLowerCase().includes(w.trim().toLowerCase())
+  const digits = (v: string) => v.replace(/\D/g, '')
   const rows = (data?.clients ?? []).filter(
     (c) =>
-      (showArchived || !c.archived_at) &&
-      (!partnerFilter || c.partner_id === partnerFilter || (partnerFilter === 'none' && !c.partner_id)) &&
-      (!kindFilter || c.kind === kindFilter) &&
-      (!search || [c.name, c.biz_no, c.boryung_own_code ?? '', c.ceo ?? '', c.address ?? '', c.care_no ?? ''].some((s) => s.includes(search))),
+      (qry.archived || !c.archived_at) &&
+      has(c.name, qry.name) &&
+      (!qry.biz.trim() || digits(c.biz_no).includes(digits(qry.biz))) &&
+      (!qry.kind || c.kind === qry.kind) &&
+      (!qry.rx || c.rx_type === qry.rx) &&
+      (has(c.address, qry.addr) || has(c.address_detail, qry.addr)) &&
+      has(c.boryung_own_code, qry.own) &&
+      (!qry.partner || c.partner_id === qry.partner || (qry.partner === 'none' && !c.partner_id)) &&
+      (!qry.proof || (qry.proof === 'Y') === !!c.has_file) &&
+      has(c.note, qry.note),
   )
+
   // 열 제목 필터: 위 조건으로 걸러진 목록에서 각 열의 값 목록을 보여주고, 모든 열 필터를 함께 적용
   const base = rows
   const filtered = base.filter((c) => cols.every((col) => !col.f || passes(colFilters[col.h], col.f(c))))
   const activeCount = Object.values(colFilters).filter(isActive).length
+
+  // 지금 보이는 목록(조회 조건 + 열 필터)을 그대로 엑셀로 내려받아요
+  async function exportExcel() {
+    const ExcelJS = (await import('exceljs')).default
+    const wb = new ExcelJS.Workbook()
+    const ws = wb.addWorksheet('거래처')
+    const list = cols.filter((c) => c.h !== '순번')
+    ws.addRow(['순번', ...list.map((c) => c.h)])
+    filtered.forEach((c, i) => ws.addRow([i + 1, ...list.map((col) => (col.t ?? col.f ?? (() => ''))(c))]))
+    const head = ws.getRow(1)
+    head.font = { bold: true, color: { argb: 'FFFFFFFF' } }
+    head.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0039C8' } }
+    head.alignment = { vertical: 'middle', horizontal: 'center' }
+    ws.views = [{ state: 'frozen', xSplit: 5, ySplit: 1 }]
+    ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: list.length + 1 } }
+    ws.columns.forEach((col, i) => {
+      let w = 6
+      col.eachCell?.({ includeEmpty: false }, (cell) => {
+        const t = String(cell.value ?? '')
+        w = Math.max(w, [...t].reduce((n, ch) => n + (ch.charCodeAt(0) > 255 ? 2 : 1), 0) + 2)
+      })
+      col.width = Math.min(i === 0 ? 6 : w, 50)
+    })
+    const buf = await wb.xlsx.writeBuffer()
+    const d = new Date()
+    const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}_${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`
+    downloadBlob(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `거래처 관리_${stamp}.xlsx`)
+  }
 
   return (
     <div>
@@ -131,29 +185,86 @@ export default function Clients() {
         {isStaff && <button onClick={() => setSel(blank(nextCode(data?.clients ?? [])))}>+ 거래처 추가</button>}
       </div>
       {error && <div className="msg error">{error}</div>}
-      <div className="row" style={{ marginBottom: 12 }}>
-        <input placeholder="거래처명·사업자번호·자체코드·대표자·주소 검색" value={search} onChange={(e) => setSearch(e.target.value)} style={{ minWidth: 300 }} />
-        {!isDealer && (
-          <select value={partnerFilter} onChange={(e) => setPartnerFilter(e.target.value)}>
-            <option value="">전체 담당업체</option>
-            <option value="none">미배정</option>
-            {(data?.partners ?? []).map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
+      <div className="search-box" onKeyDown={(e) => e.key === 'Enter' && runSearch()}>
+        <div className="search-grid">
+          <label>거래처명</label>
+          <input value={draft.name} onChange={(e) => dq('name', e.target.value)} />
+          <label>거래처종류</label>
+          <select value={draft.kind} onChange={(e) => dq('kind', e.target.value)}>
+            <option value="">전체</option>
+            {KINDS.map((k) => (
+              <option key={k}>{k}</option>
             ))}
           </select>
-        )}
-        <select value={kindFilter} onChange={(e) => setKindFilter(e.target.value)}>
-          <option value="">전체 종류</option>
-          {KINDS.map((k) => (
-            <option key={k}>{k}</option>
-          ))}
-        </select>
-        <label className="row muted">
-          <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
-          보관한 거래처 보기
-        </label>
+          <label>주소</label>
+          <input value={draft.addr} onChange={(e) => dq('addr', e.target.value)} />
+          {!isDealer ? (
+            <>
+              <label>담당업체</label>
+              <select value={draft.partner} onChange={(e) => dq('partner', e.target.value)}>
+                <option value="">전체</option>
+                <option value="none">미배정</option>
+                {(data?.partners ?? []).map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+              <label>증빙자료</label>
+              <select value={draft.proof} onChange={(e) => dq('proof', e.target.value)}>
+                <option value="">전체</option>
+                <option value="Y">등록건</option>
+                <option value="N">미등록건</option>
+              </select>
+            </>
+          ) : (
+            <>
+              <span />
+              <span />
+              <span />
+              <span />
+            </>
+          )}
+
+          <label>사업자번호</label>
+          <input value={draft.biz} onChange={(e) => dq('biz', e.target.value)} />
+          <label>처방/조제구분</label>
+          <select value={draft.rx} onChange={(e) => dq('rx', e.target.value)}>
+            <option value="">전체</option>
+            {RX.map((k) => (
+              <option key={k}>{k}</option>
+            ))}
+          </select>
+          <label>자체코드</label>
+          <input value={draft.own} onChange={(e) => dq('own', e.target.value)} />
+          <label>비고</label>
+          <input value={draft.note} onChange={(e) => dq('note', e.target.value)} />
+          <label className="check-cell">
+            <input type="checkbox" checked={draft.archived} onChange={(e) => dq('archived', e.target.checked)} />
+            보관 포함 조회
+          </label>
+          <span />
+        </div>
+        <div className="search-actions">
+          <button onClick={runSearch} title="F1 또는 Enter">
+            조회(F1)
+          </button>
+          <button className="secondary" onClick={exportExcel} disabled={filtered.length === 0}>
+            Excel
+          </button>
+          <button
+            className="link muted"
+            onClick={() => {
+              setDraft(emptyQ)
+              setQry(emptyQ)
+              setColFilters({})
+            }}
+          >
+            조건 지우기
+          </button>
+        </div>
+      </div>
+      <div className="row" style={{ margin: '-4px 0 8px' }}>
         <span className="muted" style={{ marginLeft: 'auto' }}>
           {activeCount > 0 && (
             <button className="link" style={{ marginRight: 10 }} onClick={() => setColFilters({})}>
