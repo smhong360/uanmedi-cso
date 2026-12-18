@@ -1,0 +1,41 @@
+# DB 자동 업데이트: main 에 새 마이그레이션이 올라오면 Supabase DB에 바로 적용해요.
+# 필요한 비밀값: SUPABASE_DB_URL (Supabase > Connect > Session pooler 주소, 비밀번호 포함)
+# 모든 마이그레이션(0005~)은 여러 번 실행해도 안전하게 짜여 있어요.
+name: DB 업데이트
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/**'
+      - 'scripts/build_update_sql.py'
+  workflow_dispatch:
+
+concurrency:
+  group: db-update
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 비밀값 확인
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::error::SUPABASE_DB_URL 비밀값이 없어요. GitHub 저장소 Settings > Secrets and variables > Actions 에 등록해 주세요."
+            exit 1
+          fi
+
+      - name: 누적 업데이트 SQL 만들기
+        run: python3 scripts/build_update_sql.py /tmp/update_latest.sql
+
+      - name: Supabase DB에 적용
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          sudo apt-get install -y -qq postgresql-client >/dev/null 2>&1 || true
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -f /tmp/update_latest.sql
