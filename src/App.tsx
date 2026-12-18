@@ -2,7 +2,7 @@ import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import {
   Home as HomeIcon, Building2, Users as UsersIcon, Hospital, KeyRound, Pill, ShieldCheck, Camera, PenLine,
   BarChart3, CalendarClock, Upload, ListChecks, Receipt, History, ChevronDown, LogOut, type LucideIcon,
-  ClipboardList,
+  ClipboardList, Megaphone,
 } from 'lucide-react'
 import { useAuth } from './lib/auth'
 import { configured, supabase, ROLE_LABEL } from './lib/supabase'
@@ -19,6 +19,8 @@ import StatEntry from './pages/StatEntry'
 import Missing from './pages/Missing'
 import MyStats from './pages/MyStats'
 import StatManage from './pages/StatManage'
+import Notices from './pages/Notices'
+import NoticePopup from './components/NoticePopup'
 import Audit from './pages/Audit'
 import Filtering from './pages/Filtering'
 import Boryung from './pages/Boryung'
@@ -37,7 +39,8 @@ const MENU: { group: string; items: MenuItem[] }[] = [
   {
     group: '00 기준정보',
     items: [
-      { to: '/company', icon: Building2, label: '회사정보·사업자등록증', show: 'all' },
+      { to: '/company', icon: Building2, label: '유안메디 정보', show: 'all' },
+      { to: '/notices', icon: Megaphone, label: '공지사항', show: 'all' },
       { to: '/partners', icon: UsersIcon, label: '담당업체', show: 'internal' },
       { to: '/clients', icon: Hospital, label: '거래처 관리', show: 'all' },
       { to: '/users', icon: KeyRound, label: '사용자·권한', show: 'admin' },
@@ -174,10 +177,12 @@ export default function App() {
           </div>
         </div>
       </header>
+      <NoticePopup isDealer={auth.isDealer} />
       <main className="content">
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/company" element={<Company />} />
+          <Route path="/notices" element={<Notices />} />
           <Route path="/clients" element={<Clients />} />
           <Route path="/products" element={<Products />} />
           <Route path="/photos" element={<Photos />} />

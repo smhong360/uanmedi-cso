@@ -297,3 +297,16 @@ td.actions button:disabled { opacity: 0.4; cursor: not-allowed; }
 .ms-chip.all { background: var(--brand); color: #fff; }
 .ms-chip.all button { color: #fff; }
 .ms-item.ms-all { font-weight: 700; color: var(--brand); border-bottom: 1px solid #eef0f4; }
+
+/* 공지사항 */
+.notice-list { display: grid; gap: 10px; }
+.notice-item { padding: 16px 20px; }
+.notice-item.archived { opacity: 0.6; }
+.notice-body { white-space: pre-wrap; line-height: 1.65; margin: 10px 0; font-size: 14px; }
+.notice-form textarea { width: 100%; font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid #dfe3ea; resize: vertical; }
+.notice-pop { width: 520px; max-width: calc(100vw - 24px); max-height: calc(100vh - 60px); display: flex; flex-direction: column; background: #fff; border-radius: 14px; box-shadow: 0 24px 60px rgba(16, 24, 40, 0.35); overflow: hidden; }
+.notice-pop-head { background: var(--brand); color: #fff; padding: 10px 16px; display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
+.notice-pop-head button { color: #fff; }
+.notice-pop-body { padding: 18px 22px 6px; overflow-y: auto; }
+.notice-pop-body h2 { margin: 0 0 4px; font-size: 18px; }
+.notice-pop-foot { display: flex; justify-content: space-between; align-items: center; padding: 12px 18px; border-top: 1px solid #eef0f4; }

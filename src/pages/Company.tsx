@@ -81,14 +81,25 @@ export default function Company() {
     if (url) window.open(url, '_blank')
   }
 
+  // 다운로드: 새 창 없이 바로 파일로 저장
+  async function download(path: string, name: string) {
+    const { data: d, error } = await supabase.storage.from('company-files').createSignedUrl(path, 60, { download: name })
+    if (error || !d) return setErr('파일을 내려받지 못했어요. 잠시 뒤 다시 해 주세요.')
+    const a = document.createElement('a')
+    a.href = d.signedUrl
+    a.download = name
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+  }
+
   const c = data?.company
   const current = data?.files.find((f) => f.kind === '사업자등록증' && f.is_current)
-  const copy = (t: string) => navigator.clipboard.writeText(t).then(() => setMsg(`복사했습니다: ${t}`))
 
   return (
     <div>
-      <h1>회사정보 · 사업자등록증</h1>
-      <p className="muted">세금계산서를 발행할 때 아래 정보를 쓰세요. 값 옆의 복사를 누르면 그대로 복사됩니다.</p>
+      <h1>유안메디 정보</h1>
+      <p className="muted">세금계산서를 발행할 때 아래 정보를 쓰세요.</p>
       {msg && <div className="msg">{msg}</div>}
       {err && <div className="msg error">{err}</div>}
 
@@ -96,7 +107,7 @@ export default function Company() {
         {!edit ? (
           <div className="grid2">
             {FIELDS.map(([k, label]) => (
-              <Field key={k} label={label} value={c?.[k] ?? ''} onCopy={copy} />
+              <Field key={k} label={label} value={c?.[k] ?? ''} />
             ))}
           </div>
         ) : (
@@ -140,7 +151,10 @@ export default function Company() {
           <div className="row">
             <span>{current.file_name}</span>
             <span className="muted">{current.uploaded_at.slice(0, 10)} 등록</span>
-            <button onClick={() => open(current.storage_path)}>보기 / 내려받기</button>
+            <button className="secondary" onClick={() => open(current.storage_path)}>
+              보기
+            </button>
+            <button onClick={() => download(current.storage_path, current.file_name)}>다운로드</button>
           </div>
         ) : (
           <span className="muted">아직 등록된 파일이 없습니다.</span>
@@ -172,18 +186,11 @@ export default function Company() {
   )
 }
 
-function Field({ label, value, onCopy }: { label: string; value: string; onCopy: (v: string) => void }) {
+function Field({ label, value }: { label: string; value: string }) {
   return (
     <>
       <span className="muted">{label}</span>
-      <span className="row">
-        {value || <span className="muted">-</span>}
-        {value && (
-          <button className="link" onClick={() => onCopy(value)}>
-            복사
-          </button>
-        )}
-      </span>
+      <span>{value || <span className="muted">-</span>}</span>
     </>
   )
 }
