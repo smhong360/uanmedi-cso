@@ -238,13 +238,6 @@ button.icon { padding: 6px 8px; display: grid; place-items: center; }
 .cf-btn:hover { color: var(--brand); background: var(--brand-tint); }
 .cf-btn.on { color: #fff; background: var(--brand); }
 .cf-pop { position: fixed; z-index: 300; width: 260px; background: #fff; border: 1px solid #dfe3ea; border-radius: 10px; box-shadow: 0 10px 30px rgba(16, 24, 40, 0.18); padding: 8px; font-size: 13px; font-weight: 400; color: var(--ink); text-align: left; white-space: normal; }
-.cf-clear { width: 100%; display: flex; align-items: center; gap: 6px; background: none; border: 0; box-shadow: none; color: var(--ink); padding: 6px; border-radius: 6px; cursor: pointer; font-size: 12.5px; }
-.cf-clear:hover:not(:disabled) { background: var(--brand-tint); }
-.cf-clear:disabled { color: #b7bdc8; cursor: default; }
-.cf-text { padding: 6px; border-top: 1px solid #eef0f4; border-bottom: 1px solid #eef0f4; margin: 4px 0 6px; display: grid; gap: 4px; }
-.cf-text > span { font-size: 12px; color: var(--ink2); }
-.cf-text select { width: 100px; padding: 4px 6px; font-size: 12.5px; height: 28px; }
-.cf-text input { flex: 1 1 0; width: 0; min-width: 0; padding: 4px 8px; font-size: 12.5px; height: 28px; }
 .cf-search { width: 100%; padding: 5px 8px; font-size: 12.5px; height: 28px; margin-bottom: 4px; }
 .cf-list { max-height: 200px; overflow-y: auto; border: 1px solid #eef0f4; border-radius: 6px; padding: 4px 6px; display: grid; gap: 1px; }
 .cf-list label { display: flex; align-items: center; gap: 6px; padding: 2px 0; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; }
@@ -262,3 +255,26 @@ button.icon { padding: 6px 8px; display: grid; place-items: center; }
 .search-actions { display: grid; gap: 6px; flex: none; }
 .search-actions button { min-width: 92px; padding: 6px 12px; }
 @media (max-width: 1100px) { .search-grid { grid-template-columns: repeat(2, 78px minmax(0, 1fr)); } }
+
+/* 정렬 (열 제목 클릭) + 필터 메뉴 항목 + 사용자 지정 필터 창 */
+.th-sort { background: none; border: 0; box-shadow: none; padding: 0; font: inherit; color: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 2px; }
+.th-sort:hover { color: var(--brand); }
+.sort-arrow { font-size: 9px; color: var(--brand); }
+.cf-item { width: 100%; display: flex; align-items: center; gap: 7px; background: none; border: 0; box-shadow: none; color: var(--ink); padding: 6px; border-radius: 6px; cursor: pointer; font-size: 12.5px; text-align: left; }
+.cf-item:hover:not(:disabled) { background: var(--brand-tint); }
+.cf-item:disabled { color: #b7bdc8; cursor: default; }
+.cf-item.sel { color: var(--brand); font-weight: 600; }
+.cf-sep { height: 1px; background: #eef0f4; margin: 4px 0 6px; }
+.cf-modal-bg { position: fixed; inset: 0; background: rgba(16, 24, 40, 0.25); z-index: 400; display: grid; place-items: center; font-weight: 400; text-align: left; white-space: normal; }
+.cf-modal { width: 520px; max-width: calc(100vw - 24px); background: #fff; border-radius: 12px; box-shadow: 0 20px 50px rgba(16, 24, 40, 0.3); padding: 0 0 14px; color: var(--ink); }
+.cf-modal-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid #eef0f4; font-size: 14px; }
+.cf-modal-body { padding: 12px 16px 0; font-size: 13px; }
+.cf-modal fieldset { border: 1px solid #dfe3ea; border-radius: 8px; padding: 8px 12px 12px; margin: 6px 0 10px; }
+.cf-modal legend { font-size: 12.5px; color: var(--ink2); padding: 0 4px; }
+.cf-cond { display: grid; grid-template-columns: 170px 1fr; gap: 6px; }
+.cf-cond select, .cf-cond input { height: 30px; padding: 3px 8px; font-size: 13px; width: 100%; min-width: 0; }
+.cf-join { display: flex; gap: 18px; padding: 8px 0 8px 24px; }
+.cf-join label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+.cf-join input { width: auto; margin: 0; }
+.cf-hint { font-size: 12px; color: var(--ink2); line-height: 1.6; }
+.cf-modal .cf-foot { padding: 0 16px; }

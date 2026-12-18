@@ -37,7 +37,7 @@ const MENU: { group: string; items: MenuItem[] }[] = [
     items: [
       { to: '/company', icon: Building2, label: '회사정보·사업자등록증', show: 'all' },
       { to: '/partners', icon: UsersIcon, label: '담당업체', show: 'internal' },
-      { to: '/clients', icon: Hospital, label: '거래처', show: 'all' },
+      { to: '/clients', icon: Hospital, label: '거래처 관리', show: 'all' },
       { to: '/users', icon: KeyRound, label: '사용자·권한', show: 'admin' },
     ],
   },

@@ -3,7 +3,7 @@ import { X, Search, Paperclip } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { supabase, errText, type Client } from '../lib/supabase'
 import DatePicker from '../components/DatePicker'
-import ColumnFilter, { passes, isActive, type ColFilter } from '../components/ColumnFilter'
+import ColumnFilter, { passes, isActive, cmp, type ColFilter, type SortDir } from '../components/ColumnFilter'
 import { downloadBlob } from '../lib/boryungExcel'
 import { useLoad, loadClients, loadPartners, q, safeKey, signedUrl } from '../lib/data'
 
@@ -48,6 +48,7 @@ export default function Clients() {
   draftRef.current = draft
   const [sel, setSel] = useState<Partial<C> | null>(null)
   const [colFilters, setColFilters] = useState<Record<string, ColFilter | undefined>>({})
+  const [sortBy, setSortBy] = useState<{ h: string; dir: 'asc' | 'desc' } | null>(null)
 
   const { data, error, reload } = useLoad(async () => {
     const [clients, partners] = await Promise.all([loadClients(), loadPartners(true)])
@@ -148,13 +149,28 @@ export default function Clients() {
   // 열 제목 필터: 위 조건으로 걸러진 목록에서 각 열의 값 목록을 보여주고, 모든 열 필터를 함께 적용
   const base = rows
   const filtered = base.filter((c) => cols.every((col) => !col.f || passes(colFilters[col.h], col.f(c))))
+  // 정렬: 열 제목을 누르면 오름차순 → 내림차순 → 원래 순서. 빈 칸은 항상 아래로
+  const sortCol = sortBy && cols.find((c) => c.h === sortBy.h)
+  const sortKey = sortCol ? (sortCol.t ?? sortCol.f) : null
+  if (sortBy && sortKey) {
+    const k = sortKey
+    filtered.sort((a, b) => {
+      const x = k(a).trim()
+      const y = k(b).trim()
+      if (!x || !y) return x ? -1 : y ? 1 : 0
+      return sortBy.dir === 'asc' ? cmp(x, y) : cmp(y, x)
+    })
+  }
+  const setSort = (h: string, dir: SortDir) => setSortBy(dir ? { h, dir } : null)
+  const cycleSort = (h: string) =>
+    setSort(h, sortBy?.h !== h ? 'asc' : sortBy.dir === 'asc' ? 'desc' : null)
   const activeCount = Object.values(colFilters).filter(isActive).length
 
   // 지금 보이는 목록(조회 조건 + 열 필터)을 그대로 엑셀로 내려받아요
   async function exportExcel() {
     const ExcelJS = (await import('exceljs')).default
     const wb = new ExcelJS.Workbook()
-    const ws = wb.addWorksheet('거래처')
+    const ws = wb.addWorksheet('거래처 관리')
     const list = cols.filter((c) => c.h !== '순번')
     ws.addRow(['순번', ...list.map((c) => c.h)])
     filtered.forEach((c, i) => ws.addRow([i + 1, ...list.map((col) => (col.t ?? col.f ?? (() => ''))(c))]))
@@ -181,7 +197,7 @@ export default function Clients() {
   return (
     <div>
       <div className="page-top" style={{ marginBottom: 16 }}>
-        <h1>거래처</h1>
+        <h1>거래처 관리</h1>
         {isStaff && <button onClick={() => setSel(blank(nextCode(data?.clients ?? [])))}>+ 거래처 추가</button>}
       </div>
       {error && <div className="msg error">{error}</div>}
@@ -258,6 +274,7 @@ export default function Clients() {
               setDraft(emptyQ)
               setQry(emptyQ)
               setColFilters({})
+              setSortBy(null)
             }}
           >
             조건 지우기
@@ -283,13 +300,22 @@ export default function Clients() {
                 {cols.map((col) => (
                   <th key={col.h} className={col.cls}>
                     <span className="th-f">
-                      {col.h}
+                      {col.t || col.f ? (
+                        <button type="button" className="th-sort" onClick={() => cycleSort(col.h)} title="눌러서 정렬">
+                          {col.h}
+                          {sortBy?.h === col.h && <span className="sort-arrow">{sortBy.dir === 'asc' ? '▲' : '▼'}</span>}
+                        </button>
+                      ) : (
+                        col.h
+                      )}
                       {col.f && (
                         <ColumnFilter
                           title={col.h}
                           values={base.map(col.f)}
                           filter={colFilters[col.h]}
                           onChange={(f) => setColFilters((x) => ({ ...x, [col.h]: f }))}
+                          sort={sortBy?.h === col.h ? sortBy.dir : null}
+                          onSort={(d) => setSort(col.h, d)}
                         />
                       )}
                     </span>
