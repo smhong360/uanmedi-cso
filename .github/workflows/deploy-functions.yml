@@ -39,5 +39,8 @@ jobs:
             echo "status $code"; head -c 400 /tmp/out; echo
             [ "$code" -ge 200 ] && [ "$code" -lt 300 ]
           }
+          echo "=== 토큰 확인 (함수 목록 읽기)"
+          curl -sS -o /tmp/l -w "status %{http_code}\n" "https://api.supabase.com/v1/projects/$PROJECT_REF/functions" -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN"
+          head -c 300 /tmp/l; echo
           deploy create-user true
           deploy login-id false
