@@ -73,6 +73,9 @@ export interface Client {
   note?: string | null
   created_at?: string | null
   updated_at?: string | null
+  created_by?: string | null
+  updated_by?: string | null
+  allowed_type?: string | null
 }
 
 /** 처방월 'YYYY-MM' ↔ DB date 'YYYY-MM-01' */

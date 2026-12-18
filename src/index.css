@@ -231,3 +231,23 @@ button.icon { padding: 6px 8px; display: grid; place-items: center; }
 .list-scroll::-webkit-scrollbar-thumb { background: #c5ccd8; border-radius: 6px; border: 2px solid #fff; }
 .list-scroll::-webkit-scrollbar-thumb:hover { background: #9aa4b5; }
 .list-scroll::-webkit-scrollbar-track { background: #f1f3f7; border-radius: 6px; }
+
+/* 열 제목 필터 (엑셀 방식) */
+.th-f { display: inline-flex; align-items: center; gap: 3px; }
+.cf-btn { background: none; border: 1px solid transparent; box-shadow: none; color: #a3abb9; padding: 2px 3px; border-radius: 4px; cursor: pointer; display: inline-grid; place-items: center; }
+.cf-btn:hover { color: var(--brand); background: var(--brand-tint); }
+.cf-btn.on { color: #fff; background: var(--brand); }
+.cf-pop { position: fixed; z-index: 300; width: 260px; background: #fff; border: 1px solid #dfe3ea; border-radius: 10px; box-shadow: 0 10px 30px rgba(16, 24, 40, 0.18); padding: 8px; font-size: 13px; font-weight: 400; color: var(--ink); text-align: left; white-space: normal; }
+.cf-clear { width: 100%; display: flex; align-items: center; gap: 6px; background: none; border: 0; box-shadow: none; color: var(--ink); padding: 6px; border-radius: 6px; cursor: pointer; font-size: 12.5px; }
+.cf-clear:hover:not(:disabled) { background: var(--brand-tint); }
+.cf-clear:disabled { color: #b7bdc8; cursor: default; }
+.cf-text { padding: 6px; border-top: 1px solid #eef0f4; border-bottom: 1px solid #eef0f4; margin: 4px 0 6px; display: grid; gap: 4px; }
+.cf-text > span { font-size: 12px; color: var(--ink2); }
+.cf-text select { width: 100px; padding: 4px 6px; font-size: 12.5px; height: 28px; }
+.cf-text input { flex: 1 1 0; width: 0; min-width: 0; padding: 4px 8px; font-size: 12.5px; height: 28px; }
+.cf-search { width: 100%; padding: 5px 8px; font-size: 12.5px; height: 28px; margin-bottom: 4px; }
+.cf-list { max-height: 200px; overflow-y: auto; border: 1px solid #eef0f4; border-radius: 6px; padding: 4px 6px; display: grid; gap: 1px; }
+.cf-list label { display: flex; align-items: center; gap: 6px; padding: 2px 0; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; }
+.cf-list input { width: auto; margin: 0; }
+.cf-foot { justify-content: flex-end; gap: 6px; margin-top: 8px; }
+.cf-foot button { padding: 5px 16px; font-size: 13px; }
