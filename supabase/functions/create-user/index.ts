@@ -86,7 +86,7 @@ Deno.serve(async (req) => {
   const uid = data.user.id
   const up = await admin.from('profiles').upsert({ id: uid, email, name: name ?? '', role, active: true, login_id: loginId })
   if (up.error) return json({ error: up.error.message }, 400)
-  if (role === 'dealer' && Array.isArray(partnerIds) && partnerIds.length) {
+  if (Array.isArray(partnerIds) && partnerIds.length) {
     await admin.from('profile_partners').upsert(partnerIds.map((pid: string) => ({ profile_id: uid, partner_id: pid })))
   }
   return json({ ok: true, id: uid, password })

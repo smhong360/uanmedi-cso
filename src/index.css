@@ -289,3 +289,11 @@ button.icon { padding: 6px 8px; display: grid; place-items: center; }
 .search-grid .range .dp { min-width: 0; }
 .search-grid.stat-grid { grid-template-columns: 70px 250px repeat(4, 78px minmax(0, 1fr)); }
 .wide-list tfoot td.sticky-col { background: #f4f6fb; }
+
+/* 사용자 목록 버튼 줄: 오른쪽 정렬, 수정 오른쪽에 삭제 */
+td.actions { text-align: right; white-space: nowrap; }
+td.actions button { margin-left: 6px; }
+td.actions button:disabled { opacity: 0.4; cursor: not-allowed; }
+.ms-chip.all { background: var(--brand); color: #fff; }
+.ms-chip.all button { color: #fff; }
+.ms-item.ms-all { font-weight: 700; color: var(--brand); border-bottom: 1px solid #eef0f4; }

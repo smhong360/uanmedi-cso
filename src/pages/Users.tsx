@@ -122,17 +122,14 @@ export default function Users() {
               </option>
             ))}
           </select>
-          {form.role === 'dealer' && (
-            <>
-              <span className="muted">담당업체</span>
-              <MultiSelect
-                options={partnerOpts}
-                value={form.partnerIds}
-                onChange={(v) => setForm({ ...form, partnerIds: v })}
-                placeholder="업체명 검색 (여러 개 선택 가능)"
-              />
-            </>
-          )}
+          <span className="muted">담당업체</span>
+          <MultiSelect
+            options={partnerOpts}
+            value={form.partnerIds}
+            onChange={(v) => setForm({ ...form, partnerIds: v })}
+            placeholder={form.role === 'dealer' ? '업체명 검색 (여러 개 선택 가능)' : '업체명 검색 · 전체 선택 가능 (관리자·사무직원은 비워도 전체를 봐요)'}
+            allOption
+          />
         </div>
         <div style={{ marginTop: 14 }}>
           <button>계정 만들기</button>
@@ -172,7 +169,21 @@ export default function Users() {
                   <td>{p.login_id ?? <span className="muted">없음</span>}</td>
                   <td>{p.email.endsWith(NOEMAIL) ? <span className="muted">(이메일 없음)</span> : p.email}</td>
                   <td>{ROLE_LABEL[p.role]}</td>
-                  <td>{p.role === 'dealer' ? linked.map((x) => <span key={x} className="badge blue">{pname.get(x)}</span>) : ''}</td>
+                  <td>
+                    {partnerOpts.length > 0 && partnerOpts.every((o) => linked.includes(o.value)) ? (
+                      <span className="badge blue">전체</span>
+                    ) : linked.length ? (
+                      linked.map((x) => (
+                        <span key={x} className="badge blue">
+                          {pname.get(x)}
+                        </span>
+                      ))
+                    ) : p.role !== 'dealer' ? (
+                      <span className="muted">전체 (권한)</span>
+                    ) : (
+                      <span className="muted">없음</span>
+                    )}
+                  </td>
                   <td>
                     {p.archived_at ? (
                       <span className="badge bad">삭제됨</span>
@@ -182,7 +193,7 @@ export default function Users() {
                       <span className="badge">중지</span>
                     )}
                   </td>
-                  <td className="row" style={{ flexWrap: 'nowrap' }}>
+                  <td className="actions">
                     {p.archived_at ? (
                       <button className="secondary small" onClick={() => archive(p, false)}>
                         되살리기
@@ -192,11 +203,15 @@ export default function Users() {
                         <button className="secondary small" onClick={() => setEditId(editId === p.id ? null : p.id)}>
                           {editId === p.id ? '닫기' : '수정'}
                         </button>
-                        {!mine && (
-                          <button className="secondary small" style={{ color: 'var(--bad)' }} onClick={() => archive(p, true)}>
-                            삭제
-                          </button>
-                        )}
+                        <button
+                          className="secondary small"
+                          style={{ color: mine ? undefined : 'var(--bad)' }}
+                          disabled={mine}
+                          title={mine ? '내 계정은 삭제할 수 없어요 (다른 관리자가 삭제할 수 있어요)' : '삭제'}
+                          onClick={() => archive(p, true)}
+                        >
+                          삭제
+                        </button>
                       </>
                     )}
                   </td>
@@ -267,8 +282,8 @@ function EditUser(props: {
       if (u.error) throw u.error.message.includes('unique') ? '이미 쓰고 있는 아이디입니다.' : u.error
 
       // 담당업체: 새로 고른 것 추가, 뺀 것 해제
-      const add = f.role === 'dealer' ? f.partners.filter((x) => !props.linked.includes(x)) : []
-      const remove = props.linked.filter((x) => f.role !== 'dealer' || !f.partners.includes(x))
+      const add = f.partners.filter((x) => !props.linked.includes(x))
+      const remove = props.linked.filter((x) => !f.partners.includes(x))
       if (add.length) {
         const r = await supabase.from('profile_partners').insert(add.map((partner_id) => ({ profile_id: p.id, partner_id })))
         if (r.error) throw r.error
@@ -341,12 +356,8 @@ function EditUser(props: {
             </option>
           ))}
         </select>
-        {f.role === 'dealer' && (
-          <>
-            <span className="muted">담당업체</span>
-            <MultiSelect options={props.partnerOpts} value={f.partners} onChange={(v) => setF({ ...f, partners: v })} placeholder="업체명 검색" />
-          </>
-        )}
+        <span className="muted">담당업체</span>
+        <MultiSelect options={props.partnerOpts} value={f.partners} onChange={(v) => setF({ ...f, partners: v })} placeholder="업체명 검색 · 전체 선택 가능" allOption />
         <span className="muted">로그인 허용</span>
         <label className="row">
           <input type="checkbox" checked={f.active} disabled={mine} onChange={(e) => setF({ ...f, active: e.target.checked })} />
