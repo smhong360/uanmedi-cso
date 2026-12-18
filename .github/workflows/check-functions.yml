@@ -1,0 +1,24 @@
+# 엣지 함수가 배포돼 있고 브라우저 요청(CORS)을 받는지 점검해요. 비밀값 없이 공개 주소만 씁니다.
+name: 함수 점검
+on:
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 점검
+        run: |
+          URL=$(grep VITE_SUPABASE_URL .env.production | cut -d= -f2-)
+          for f in create-user login-id; do
+            echo "=== $f"
+            echo "-- OPTIONS (브라우저 사전 요청)"
+            curl -s -o /tmp/o -w "status %{http_code}\n" -X OPTIONS "$URL/functions/v1/$f" \
+              -H "Origin: https://uanmedi-cso.smhong360.workers.dev" \
+              -H "Access-Control-Request-Method: POST" \
+              -H "Access-Control-Request-Headers: authorization,x-client-info,apikey,content-type" -D /tmp/h
+            grep -i "access-control" /tmp/h || echo "(CORS 헤더 없음)"
+            head -c 300 /tmp/o; echo
+            echo "-- POST (로그인 없이)"
+            curl -s -w "\nstatus %{http_code}\n" -X POST "$URL/functions/v1/$f" -H "Content-Type: application/json" -d '{}' | head -c 400; echo
+          done
