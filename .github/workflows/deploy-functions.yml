@@ -20,6 +20,11 @@ jobs:
             echo "::error::SUPABASE_ACCESS_TOKEN 비밀값이 없어요. GitHub 저장소 Settings > Secrets and variables > Actions 에 등록해 주세요."
             exit 1
           fi
+          # 값은 보이지 않게, 형식만 점검
+          t="$SUPABASE_ACCESS_TOKEN"
+          echo "길이: ${#t}"
+          case "$t" in sbp_*) echo "형식: sbp_ 로 시작 (정상)";; *) echo "::warning::토큰이 sbp_ 로 시작하지 않아요. Account > Access Tokens 에서 만든 토큰인지 확인해 주세요.";; esac
+          if printf '%s' "$t" | grep -q '[[:space:]]'; then echo "::warning::토큰 앞뒤에 공백이나 줄바꿈이 있어요."; fi
       # Supabase 관리 API 로 바로 올려요 (프로젝트 전용 토큰도 사용 가능)
       - name: 함수 배포
         run: |
