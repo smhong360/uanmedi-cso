@@ -40,6 +40,10 @@ const thin = { style: 'thin' as const }
 const thick = { style: 'thick' as const, color: { argb: 'FFFF0000' } }
 const box = { top: thin, bottom: thin, left: thin, right: thin }
 
+/** 법인 표기 빼기: 주식회사 유안메디 → 유안메디 */
+export const shortCorp = (n: string) =>
+  n.replace(/\s*(주식회사|유한회사|\(주\)|㈜)\s*/g, ' ').replace(/\s+/g, ' ').trim()
+
 const monthNo = (ym: string) => Number(ym.slice(5, 7))
 function payParts(s: SettlementForExcel) {
   if (s.payDue) return { m: Number(s.payDue.slice(5, 7)), d: Number(s.payDue.slice(8, 10)) }
@@ -49,7 +53,7 @@ function payParts(s: SettlementForExcel) {
 const safeSheet = (n: string) => n.replace(/[[\]:*?/\\]/g, ' ').slice(0, 31) || '정산서'
 
 function addSheet(wb: ExcelJS.Workbook, s: SettlementForExcel, logoId: number | null) {
-  let name = safeSheet(s.sheetName ?? s.partnerName)
+  let name = safeSheet(shortCorp(s.sheetName ?? s.partnerName))
   for (let i = 2; wb.getWorksheet(name); i++) name = safeSheet(`${s.sheetName ?? s.partnerName} ${i}`)
   const ws = wb.addWorksheet(name, {
     views: [{ showGridLines: false }],
@@ -86,8 +90,8 @@ function addSheet(wb: ExcelJS.Workbook, s: SettlementForExcel, logoId: number | 
 
   // 제목 · 담당자
   ws.mergeCells('B3:L3')
-  set('B3', s.title ?? `${s.partnerName} ${pay.m}월 정산서`, { size: 14, h: 'center' })
-  set('B4', `■ 담당자 : ${s.ownerLabel ?? `${s.partnerName}${s.contactName ? `(${s.contactName})` : ''}`}`, { h: 'left' })
+  set('B3', shortCorp(s.title ?? `${s.partnerName} ${pay.m}월 정산서`), { size: 14, h: 'center' })
+  set('B4', `■ 담당자 : ${shortCorp(s.ownerLabel ?? `${s.partnerName}${s.contactName ? `(${s.contactName})` : ''}`)}`, { h: 'left' })
 
   // 수수료지급
   set('B6', '■ 수수료지급')
@@ -174,7 +178,7 @@ function addSheet(wb: ExcelJS.Workbook, s: SettlementForExcel, logoId: number | 
   v8('C8', { formula: `I${total}`, result: s.statTotal }, WON, { bottom: thin, left: thin, right: thin })
   v8('D8', `${pay.m}월 ${pay.d}일`, 'General', { bottom: thin, left: thin })
   v8('E8', { formula: `K${total}`, result: s.payTotal }, WON, { bottom: thick, left: thick, right: thick })
-  set('B9', s.invoiceLine, { size: 9 })
+  set('B9', s.invoiceLine.replace(/ \/ ([^/]+) \/ /, (_m, n: string) => ` / ${shortCorp(n)} / `), { size: 9 })
 
   // 바깥 테두리 두 칸: 1~11행, 12~(계+2)행
   const last = total + 2
@@ -228,5 +232,5 @@ export function settlementFileName(who: string, rxMonth: string, payDue: string 
     y += 1
     m -= 12
   }
-  return `CSO_수수료_${who.replace(/[\\/:*?"<>|\s()]/g, '')}_${y}_${m}월.xlsx`
+  return `CSO_수수료_${shortCorp(who).replace(/[\\/:*?"<>|\s()]/g, '')}_${y}_${m}월.xlsx`
 }

@@ -4,7 +4,7 @@ import { useAuth } from '../lib/auth'
 import { supabase, defaultRxMonth, toMonthDate, fromMonthDate, won, errText } from '../lib/supabase'
 import { useLoad, q, loadPartners } from '../lib/data'
 import MonthPicker from '../components/MonthPicker'
-import { buildSettlementWorkbook, settlementFileName, type SettlementForExcel } from '../lib/settlementExcel'
+import { buildSettlementWorkbook, settlementFileName, shortCorp, type SettlementForExcel } from '../lib/settlementExcel'
 import { downloadBlob } from '../lib/boryungExcel'
 
 export const FLOW = ['작성중', '확정', '딜러 확인', '계산서 발행', '수취 확인', '지급 완료'] as const
@@ -53,7 +53,7 @@ interface Company {
 }
 
 const invoiceLineOf = (c: Company | null) =>
-  c ? `* 계산서정보 : 사업자번호 ${c.biz_no} / ${c.name} / ${c.invoice_item ?? ''} / ${c.invoice_email ?? ''}` : ''
+  c ? `* 계산서정보 : 사업자번호 ${c.biz_no} / ${shortCorp(c.name)} / ${c.invoice_item ?? ''} / ${c.invoice_email ?? ''}` : ''
 
 const toExcelLines = (lines: Line[]) =>
   lines.map((l) => ({
@@ -134,7 +134,7 @@ function InternalList() {
       const invoiceLine = invoiceLineOf(company)
       const payDue = sets.map((x) => x.s.pay_due).find(Boolean) ?? null
       const all = sets.flatMap((x) => lines.filter((l) => l.settlement_id === x.s.id))
-      const co = company?.name ?? '유안메디'
+      const co = shortCorp(company?.name ?? '유안메디')
       const sheets: SettlementForExcel[] = [
         {
           month: ym,
