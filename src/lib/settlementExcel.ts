@@ -37,7 +37,7 @@ const GREY = 'FFF2F2F2' // 정산내역 머리글·소계
 const ACC = '_-* #,##0_-;\\-* #,##0_-;_-* "-"_-;_-@_-'
 const WON = '#,##0"원"'
 const thin = { style: 'thin' as const }
-const thick = { style: 'thick' as const }
+const thick = { style: 'thick' as const, color: { argb: 'FFFF0000' } }
 const box = { top: thin, bottom: thin, left: thin, right: thin }
 
 const monthNo = (ym: string) => Number(ym.slice(5, 7))
@@ -48,7 +48,7 @@ function payParts(s: SettlementForExcel) {
 }
 const safeSheet = (n: string) => n.replace(/[[\]:*?/\\]/g, ' ').slice(0, 31) || '정산서'
 
-function addSheet(wb: ExcelJS.Workbook, s: SettlementForExcel) {
+function addSheet(wb: ExcelJS.Workbook, s: SettlementForExcel, logoId: number | null) {
   let name = safeSheet(s.sheetName ?? s.partnerName)
   for (let i = 2; wb.getWorksheet(name); i++) name = safeSheet(`${s.sheetName ?? s.partnerName} ${i}`)
   const ws = wb.addWorksheet(name, {
@@ -192,14 +192,27 @@ function addSheet(wb: ExcelJS.Workbook, s: SettlementForExcel) {
     }
   }
   frame(1, 11)
+  // 오른쪽 위 UANMEDI 로고 (양식과 같은 자리)
+  if (logoId != null) ws.addImage(logoId, { tl: { col: 10.38, row: 1.1 }, ext: { width: 244, height: 69 }, editAs: 'oneCell' })
   frame(12, last)
   ws.pageSetup.printArea = `A1:M${last}`
+}
+
+async function loadLogo(): Promise<ArrayBuffer | null> {
+  try {
+    const r = await fetch('/excel-logo.png')
+    return r.ok ? await r.arrayBuffer() : null
+  } catch {
+    return null
+  }
 }
 
 /** 정산서 엑셀 (유안메디 양식). 여러 개를 주면 시트를 나눠서 한 파일로 */
 export async function buildSettlementWorkbook(s: SettlementForExcel | SettlementForExcel[]) {
   const wb = new ExcelJS.Workbook()
-  for (const x of Array.isArray(s) ? s : [s]) addSheet(wb, x)
+  const logo = await loadLogo()
+  const logoId = logo ? wb.addImage({ buffer: logo, extension: 'png' }) : null
+  for (const x of Array.isArray(s) ? s : [s]) addSheet(wb, x, logoId)
   const buf = await wb.xlsx.writeBuffer()
   return new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
 }
