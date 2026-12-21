@@ -4,7 +4,7 @@ import { useAuth } from '../lib/auth'
 import { supabase, defaultRxMonth, toMonthDate, fromMonthDate, won, errText } from '../lib/supabase'
 import { useLoad, q, loadPartners } from '../lib/data'
 import MonthPicker from '../components/MonthPicker'
-import { buildSettlementWorkbook } from '../lib/settlementExcel'
+import { buildSettlementWorkbook, settlementFileName, type SettlementForExcel } from '../lib/settlementExcel'
 import { downloadBlob } from '../lib/boryungExcel'
 
 export const FLOW = ['작성중', '확정', '딜러 확인', '계산서 발행', '수취 확인', '지급 완료'] as const
@@ -52,6 +52,22 @@ interface Company {
   invoice_email: string | null
 }
 
+const invoiceLineOf = (c: Company | null) =>
+  c ? `* 계산서정보 : 사업자번호 ${c.biz_no} / ${c.name} / ${c.invoice_item ?? ''} / ${c.invoice_email ?? ''}` : ''
+
+const toExcelLines = (lines: Line[]) =>
+  lines.map((l) => ({
+    clientName: l.client_name ?? '',
+    maker: l.maker ?? '',
+    productName: l.product_name ?? '',
+    unitPrice: l.unit_price == null ? null : Number(l.unit_price),
+    rate: l.rate == null ? null : Number(l.rate),
+    qty: l.qty == null ? null : Number(l.qty),
+    statAmount: Number(l.stat_amount),
+    payAmount: Number(l.pay_amount),
+    note: l.note,
+  }))
+
 const statusClass = (s: string) =>
   s === '지급 완료' ? 'badge good' : s === '작성중' ? 'badge' : s === '확정' ? 'badge warn' : 'badge'
 
@@ -62,7 +78,7 @@ export default function Settlements() {
 }
 
 function InternalList() {
-  const { isStaff } = useAuth()
+  const { isStaff, isAdmin } = useAuth()
   const nav = useNavigate()
   const [ym, setYm] = useState(defaultRxMonth())
   const month = toMonthDate(ym)
@@ -92,6 +108,68 @@ function InternalList() {
   }
 
   const rows = (data.data?.partners ?? []).filter((p) => data.data?.sets.get(p.id) || data.data?.sub.get(p.id))
+
+  /** 관리자: 이 처방월 정산서 전체를 한 파일로 (첫 시트 = 전체, 다음 시트 = 업체별) */
+  async function excelAll() {
+    if (!data.data) return
+    setMsg('')
+    setBusy('all')
+    try {
+      const sets = rows.map((p) => ({ p, s: data.data!.sets.get(p.id) })).filter((x) => x.s) as {
+        p: (typeof rows)[number]
+        s: Settlement
+      }[]
+      if (!sets.length) throw new Error('이 처방월에 만들어진 정산서가 없습니다.')
+      const [lines, company] = await Promise.all([
+        q<(Line & { settlement_id: string })[]>(
+          supabase
+            .from('settlement_lines')
+            .select('*')
+            .in('settlement_id', sets.map((x) => x.s.id))
+            .order('sort')
+            .order('created_at'),
+        ),
+        q<Company | null>(supabase.from('company').select('name, biz_no, invoice_item, invoice_email').maybeSingle()),
+      ])
+      const invoiceLine = invoiceLineOf(company)
+      const payDue = sets.map((x) => x.s.pay_due).find(Boolean) ?? null
+      const all = sets.flatMap((x) => lines.filter((l) => l.settlement_id === x.s.id))
+      const co = company?.name ?? '유안메디'
+      const sheets: SettlementForExcel[] = [
+        {
+          month: ym,
+          partnerName: co,
+          contactName: null,
+          payDue,
+          statTotal: sets.reduce((a, x) => a + Number(x.s.stat_total), 0),
+          payTotal: sets.reduce((a, x) => a + Number(x.s.pay_total), 0),
+          invoiceLine,
+          lines: toExcelLines(all),
+          title: undefined,
+          ownerLabel: `${co}(보령 전체)`,
+          sheetName: '전체',
+        },
+        ...sets.map((x) => ({
+          month: ym,
+          partnerName: x.p.name,
+          contactName: x.p.contact_name ?? null,
+          payDue: x.s.pay_due,
+          statTotal: Number(x.s.stat_total),
+          payTotal: Number(x.s.pay_total),
+          invoiceLine,
+          lines: toExcelLines(lines.filter((l) => l.settlement_id === x.s.id)),
+        })),
+      ]
+      sheets[0].title = `${co}(보령) ${sheets[0].payDue ? Number(sheets[0].payDue.slice(5, 7)) : ((Number(ym.slice(5)) + 1) % 12) + 1}월 정산서`
+      downloadBlob(await buildSettlementWorkbook(sheets), settlementFileName(`${co}보령전체`, ym, payDue))
+      const missing = rows.length - sets.length
+      if (missing > 0) setMsg(`정산서를 아직 만들지 않은 업체 ${missing}곳은 빠졌어요.`)
+    } catch (e) {
+      setMsg(errText(e))
+    } finally {
+      setBusy('')
+    }
+  }
   const totalPay = rows.reduce((s, p) => s + (data.data?.sets.get(p.id)?.pay_total ?? 0), 0)
 
   return (
@@ -104,6 +182,11 @@ function InternalList() {
       <div className="row" style={{ marginBottom: 12 }}>
         <MonthPicker value={ym} onChange={setYm} />
         <span className="muted">지급수수료 합계 {won(totalPay)}원</span>
+        {isAdmin && rows.length > 0 && (
+          <button className="secondary" style={{ marginLeft: 'auto' }} disabled={busy === 'all'} onClick={excelAll}>
+            {busy === 'all' ? '만드는 중…' : '전체 수수료 엑셀'}
+          </button>
+        )}
       </div>
       {msg && <div className="msg error">{msg}</div>}
       {data.error && <div className="msg error">{data.error}</div>}
@@ -250,9 +333,7 @@ export function SettlementDetail() {
   const draft = s?.status === '작성중'
   const ym = s ? fromMonthDate(s.rx_month) : ''
   const mLabel = ym ? `${Number(ym.slice(5))}월` : ''
-  const invoiceLine = d?.company
-    ? `* 계산서정보 : 사업자번호 ${d.company.biz_no} / ${d.company.name} / ${d.company.invoice_item ?? ''} / ${d.company.invoice_email ?? ''}`
-    : ''
+  const invoiceLine = invoiceLineOf(d?.company ?? null)
   const missingRate = (d?.lines ?? []).filter((l) => l.stat_row_id && l.rate_source === '없음').length
   const fallbackCount = (d?.lines ?? []).filter((l) => l.rate_source === '보령 요율').length
 
@@ -313,19 +394,9 @@ export function SettlementDetail() {
         statTotal: Number(s.stat_total),
         payTotal: Number(s.pay_total),
         invoiceLine,
-        lines: d.lines.map((l) => ({
-          clientName: l.client_name ?? '',
-          maker: l.maker ?? '',
-          productName: l.product_name ?? '',
-          unitPrice: l.unit_price,
-          rate: l.rate,
-          qty: l.qty,
-          statAmount: Number(l.stat_amount),
-          payAmount: Number(l.pay_amount),
-          note: l.note,
-        })),
+        lines: toExcelLines(d.lines),
       }),
-      `${d.partner.name}_${ym.slice(2, 4)}년${Number(ym.slice(5))}월_정산서.xlsx`,
+      settlementFileName(d.partner.name, ym, s.pay_due),
     )
   }
 
