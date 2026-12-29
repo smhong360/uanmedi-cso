@@ -1,0 +1,15 @@
+# DB 읽기 전용 점검 (값을 바꾸지 않음). 수동 실행.
+name: DB 점검
+on:
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 요율 점검
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          sudo apt-get install -y -qq postgresql-client >/dev/null
+          PGOPTIONS='-c default_transaction_read_only=on' psql "$DB" -v ON_ERROR_STOP=1 -f scripts/check_rates.sql
