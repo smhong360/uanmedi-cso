@@ -34,7 +34,10 @@ export default function StatEntry() {
   const [ym, setYm] = useState(defaultRxMonth())
   const [clientId, setClientId] = useState('')
   const [photoId, setPhotoId] = useState(params.get('photo') ?? '')
+  const [photoName, setPhotoName] = useState('')
   const [img, setImg] = useState<string | null>(null)
+  const [rotate, setRotate] = useState(0)
+  const [zoom, setZoom] = useState(100)
   const [form, setForm] = useState({ ...blank })
   const [paste, setPaste] = useState('')
   const [err, setErr] = useState('')
@@ -43,7 +46,6 @@ export default function StatEntry() {
   const [skipNonTarget, setSkipNonTarget] = useState(true)
   const month = toMonthDate(ym)
 
-  // 사진에서 들어오면 거래처·처방월을 맞춘다
   useEffect(() => {
     if (!photoId) return
     void (async () => {
@@ -51,6 +53,9 @@ export default function StatEntry() {
       if (!data) return
       setYm(fromMonthDate(data.rx_month))
       setClientId(data.client_id)
+      setPhotoName(data.file_name ?? '')
+      setRotate(0)
+      setZoom(100)
       setImg(await signedUrl('stat-photos', data.storage_path))
     })()
   }, [photoId])
@@ -73,7 +78,6 @@ export default function StatEntry() {
   }, [clientId, month])
   const setting = useLoad(() => loadMonthSetting(month), [month])
 
-  // 보험코드 → 제품명 자동 채우기 (그 처방월에 적용되는 요율표 판)
   const products = useLoad(async () => {
     const { data: vid } = await supabase.rpc('rate_version_for', { month })
     if (!vid) return new Map<string, string>()
@@ -98,9 +102,8 @@ export default function StatEntry() {
     return Number.isFinite(n) ? n : null
   }
 
-  // 보령 제출대상: 보령·보령바이오 이면서 그 달 요율표(제품리스트)에 있는 보험코드
   const isTarget = (f: typeof blank) =>
-    ['보령', '보령바이오'].includes((f.maker.trim() || '보령')) && Boolean(products.data?.has(f.insurance_code.replace(/\D/g, '')))
+    ['보령', '보령바이오'].includes(f.maker.trim() || '보령') && Boolean(products.data?.has(f.insurance_code.replace(/\D/g, '')))
 
   async function addRows(all: (typeof blank)[]) {
     setErr('')
@@ -149,6 +152,15 @@ export default function StatEntry() {
     void addRows(list).then(() => setPaste(''))
   }
 
+  async function fixQtyByImageAmount(r: Row) {
+    if (!r.amount_image || !r.unit_price) return
+    const qty = Math.round((Number(r.amount_image) / Number(r.unit_price)) * 100) / 100
+    const { error } = await supabase.from('stat_rows').update({ total_qty: qty }).eq('id', r.id)
+    if (error) return setErr(errText(error))
+    setMsg(`${r.product_name} 총투여량을 사진 총금액 기준(${qty})으로 보정했습니다.`)
+    void rows.reload()
+  }
+
   async function archive(r: Row) {
     const { error } = await supabase.from('stat_rows').update({ archived_at: new Date().toISOString() }).eq('id', r.id)
     if (error) setErr(errText(error))
@@ -159,7 +171,7 @@ export default function StatEntry() {
     if (error) setErr(errText(error))
     void rows.reload()
   }
-  // 이 거래처의 보령 제출대상만 보령 양식 엑셀로 (관리자·사무직원만)
+
   async function downloadBoryung() {
     const c = base.data?.clients.find((x) => x.id === clientId)
     const target = (rows.data ?? []).filter((r) => r.boryung_target && r.include)
@@ -184,9 +196,11 @@ export default function StatEntry() {
   async function done() {
     if (!photoId) return
     await supabase.from('stat_photos').update({ status: '완료' }).eq('id', photoId)
-    setMsg('이 사진을 입력 완료로 표시했습니다.')
+    setMsg('이 파일을 입력 완료로 표시했습니다.')
     void photos.reload()
   }
+
+  const isPdf = photoName.toLowerCase().endsWith('.pdf')
 
   return (
     <div>
@@ -195,13 +209,11 @@ export default function StatEntry() {
       {err && <div className="msg error">{err}</div>}
       {locked && <div className="msg error">{ym} 처방월은 확정되어 수정할 수 없습니다.</div>}
       <div className="row" style={{ marginBottom: 12 }}>
-        <MonthPicker value={ym} onChange={(v) => { setYm(v); setPhotoId(''); setImg(null) }} />
-        <select value={clientId} onChange={(e) => { setClientId(e.target.value); setPhotoId(''); setImg(null) }}>
+        <MonthPicker value={ym} onChange={(v) => { setYm(v); setPhotoId(''); setPhotoName(''); setImg(null) }} />
+        <select value={clientId} onChange={(e) => { setClientId(e.target.value); setPhotoId(''); setPhotoName(''); setImg(null) }}>
           <option value="">거래처 선택</option>
           {base.data?.clients.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
+            <option key={c.id} value={c.id}>{c.name}</option>
           ))}
         </select>
         {photos.data && photos.data.length > 0 && (
@@ -209,47 +221,63 @@ export default function StatEntry() {
             value={photoId}
             onChange={async (e) => {
               setPhotoId(e.target.value)
+              setRotate(0)
+              setZoom(100)
               const p = photos.data!.find((x) => x.id === e.target.value)
+              setPhotoName(p?.file_name ?? '')
               setImg(p ? await signedUrl('stat-photos', p.storage_path) : null)
             }}
           >
-            <option value="">사진 선택</option>
+            <option value="">사진·PDF 선택</option>
             {photos.data.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.file_name} ({p.status})
-              </option>
+              <option key={p.id} value={p.id}>{p.file_name} ({p.status})</option>
             ))}
           </select>
         )}
         {clientId && isStaff && (
-          <button className="secondary" onClick={downloadBoryung}>
-            이 거래처 보령 제출 엑셀
-          </button>
+          <button className="secondary" onClick={downloadBoryung}>이 거래처 보령 제출 엑셀</button>
         )}
         {photoId && isStaff && (
-          <button className="secondary" onClick={done}>
-            이 사진 입력 완료
-          </button>
+          <button className="secondary" onClick={done}>이 파일 입력 완료</button>
         )}
       </div>
 
       {clientId && (
         <div className={img ? 'split' : ''}>
-          {img && <img src={img} alt="통계 사진" />}
-          <div>
-            <div className="stats" style={{ marginBottom: 12 }}>
-              <div className="stat">
-                통계금액(정산포함)<b>{won(totals.all)}</b>
+          {img && (
+            <div className="card">
+              <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
+                <b>{isPdf ? '📄 PDF 뷰어' : '🖼 사진 뷰어'}</b>
+                <div className="row">
+                  {!isPdf && (
+                    <>
+                      <button className="secondary small" onClick={() => setRotate((r) => (r - 90) % 360)}>↺ 90°</button>
+                      <button className="secondary small" onClick={() => setRotate((r) => (r + 90) % 360)}>↻ 90°</button>
+                      <button className="secondary small" onClick={() => setZoom((z) => Math.max(60, z - 15))}>−</button>
+                      <span className="muted">{zoom}%</span>
+                      <button className="secondary small" onClick={() => setZoom((z) => Math.min(200, z + 15))}>+</button>
+                    </>
+                  )}
+                  <a href={img} target="_blank" rel="noreferrer" style={{ fontSize: 13 }}>새 창</a>
+                </div>
               </div>
-              <div className="stat">
-                보령 제출대상<b>{won(totals.boryung)}</b>
-              </div>
-              <div className="stat">
-                금액 불일치<b className={totals.bad ? 'bad' : 'good'}>{totals.bad}줄</b>
+              <div style={{ overflow: 'auto', background: '#f6f7f9', borderRadius: 10, padding: 8, textAlign: 'center' }}>
+                {isPdf ? (
+                  <iframe src={img} title={photoName} style={{ width: '100%', height: 520, border: 0, borderRadius: 8 }} />
+                ) : (
+                  <img src={img} alt="통계 사진" style={{ maxWidth: '100%', transform: `rotate(${rotate}deg) scale(${zoom / 100})`, transition: 'transform 0.2s' }} />
+                )}
               </div>
             </div>
+          )}
+          <div>
+            <div className="stats" style={{ marginBottom: 12 }}>
+              <div className="stat">통계금액(정산포함)<b>{won(totals.all)}</b></div>
+              <div className="stat">보령 제출대상<b>{won(totals.boryung)}</b></div>
+              <div className="stat">금액 불일치<b className={totals.bad ? 'bad' : 'good'}>{totals.bad}줄</b></div>
+            </div>
 
-            {!locked && (
+            {!locked && isStaff && (
               <div className="card">
                 <div className="row">
                   <input placeholder="제약사" value={form.maker} onChange={(e) => setForm({ ...form, maker: e.target.value })} style={{ width: 80 }} />
@@ -278,9 +306,7 @@ export default function StatEntry() {
                   <summary>여러 줄 붙여넣기</summary>
                   <p className="muted">{PASTE_HELP}</p>
                   <textarea rows={5} style={{ width: '100%' }} value={paste} onChange={(e) => setPaste(e.target.value)} />
-                  <button className="secondary" onClick={parsePaste}>
-                    붙여넣은 줄 입력
-                  </button>
+                  <button className="secondary" onClick={parsePaste}>붙여넣은 줄 입력</button>
                 </details>
               </div>
             )}
@@ -310,7 +336,7 @@ export default function StatEntry() {
                 </thead>
                 <tbody>
                   {rows.data?.filter((r) => showNonTarget || r.boryung_target).map((r) => (
-                    <tr key={r.id}>
+                    <tr key={r.id} style={r.check_ok ? undefined : { background: '#fff5f5' }}>
                       <td>{r.maker}</td>
                       <td>{r.insurance_code}</td>
                       <td>{r.product_name}</td>
@@ -318,16 +344,25 @@ export default function StatEntry() {
                       <td className="num">{won(r.unit_price)}</td>
                       <td className="num">{won(r.amount_image)}</td>
                       <td className="num">{won(r.stat_amount)}</td>
-                      <td>{r.check_ok ? <span className="good">OK</span> : <span className="bad">불일치</span>}</td>
-                      <td>{r.boryung_target ? `Y (${r.boryung_rate}%)` : 'N'}</td>
                       <td>
-                        <input type="checkbox" checked={r.include} disabled={locked} onChange={() => toggleInclude(r)} />
+                        {r.check_ok ? (
+                          <span className="good">OK</span>
+                        ) : (
+                          <span className="row">
+                            <span className="bad">불일치</span>
+                            {!locked && isStaff && r.amount_image && r.unit_price ? (
+                              <button className="secondary small" onClick={() => fixQtyByImageAmount(r)}>보정</button>
+                            ) : null}
+                          </span>
+                        )}
+                      </td>
+                      <td>{r.boryung_target ? (r.boryung_rate != null ? `Y (${r.boryung_rate}%)` : 'Y') : 'N'}</td>
+                      <td>
+                        <input type="checkbox" checked={r.include} disabled={locked || !isStaff} onChange={() => toggleInclude(r)} />
                       </td>
                       <td>
-                        {!locked && (
-                          <button className="link" onClick={() => archive(r)}>
-                            보관
-                          </button>
+                        {!locked && isStaff && (
+                          <button className="link" onClick={() => archive(r)}>보관</button>
                         )}
                       </td>
                     </tr>

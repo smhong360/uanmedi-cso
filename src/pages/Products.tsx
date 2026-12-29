@@ -3,6 +3,7 @@ import { useAuth } from '../lib/auth'
 import { supabase, errText, won } from '../lib/supabase'
 import { useLoad, q, safeKey } from '../lib/data'
 import { parseRateSheet, diffRates, type RateItem, type RateDiff } from '../lib/rateSheet'
+import { downloadBlob } from '../lib/boryungExcel'
 
 interface Version {
   id: string
@@ -31,6 +32,7 @@ export default function Products() {
   const { isStaff, isAdmin } = useAuth()
   const [versionId, setVersionId] = useState('')
   const [search, setSearch] = useState('')
+  const [onlySoldout, setOnlySoldout] = useState(false)
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
 
@@ -60,13 +62,72 @@ export default function Products() {
     else void products.reload()
   }
 
+  async function toggleVisible(p: Product) {
+    const { error } = await supabase.from('products').update({ visible: !p.visible }).eq('id', p.id)
+    if (error) setErr(errText(error))
+    else {
+      setMsg(`${p.name} 딜러 노출을 '${!p.visible ? '공개' : '비노출'}'로 바꿨습니다.`)
+      void products.reload()
+    }
+  }
+
+  async function syncWithBoryung() {
+    if (!versionId) return
+    if (!window.confirm('이 요율표 판의 모든 딜러 요율을 보령 요율과 동일하게 맞출까요?')) return
+    setErr('')
+    const r = await supabase.rpc('sync_dealer_rates_from_boryung', { p_version_id: versionId, p_only_empty: false })
+    if (r.error) return setErr(errText(r.error))
+    setMsg(`보령 요율과 동일하게 ${r.data as number}개 품목의 딜러 요율을 맞췄습니다.`)
+    void products.reload()
+  }
+
+  async function exportDealerExcel() {
+    const ExcelJS = (await import('exceljs')).default
+    const wb = new ExcelJS.Workbook()
+    const ws = wb.addWorksheet('딜러용 요율표')
+    ws.addRow(['제품명', '성분/함량', '분류', '포장', '기준가', '보험코드', '재고/입고', '딜러 요율(%)', '안내 메모'])
+    ws.getRow(1).font = { bold: true }
+    list
+      .filter((p) => p.visible)
+      .forEach((p) =>
+        ws.addRow([
+          p.name,
+          p.ingredient ?? '',
+          p.class2 ?? '',
+          p.pack ?? '',
+          p.base_price ?? '',
+          p.insurance_code,
+          p.stock ?? '',
+          p.dealer_rate ?? '',
+          p.dealer_note ?? '',
+        ]),
+      )
+    const buf = await wb.xlsx.writeBuffer()
+    const ver = versions.data?.find((v) => v.id === versionId)?.version ?? 'latest'
+    downloadBlob(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `유안메디_딜러용_요율표_${ver}.xlsx`)
+  }
+
   const list = (products.data?.list ?? []).filter(
-    (p) => !search || p.name.includes(search) || p.insurance_code.includes(search) || (p.ingredient ?? '').toLowerCase().includes(search.toLowerCase()),
+    (p) =>
+      (!search || p.name.includes(search) || p.insurance_code.includes(search) || (p.ingredient ?? '').toLowerCase().includes(search.toLowerCase())) &&
+      (!onlySoldout || /품절|중단/.test(p.stock ?? '')),
   )
 
   return (
     <div>
-      <h1>제품 · 요율표</h1>
+      <div className="page-top" style={{ marginBottom: 14 }}>
+        <h1 style={{ margin: 0 }}>제품 · 요율표</h1>
+        <div className="row">
+          {isAdmin && versionId && (
+            <button className="secondary" onClick={syncWithBoryung}>
+              보령 요율과 동일하게 일괄 맞추기
+            </button>
+          )}
+          <button className="secondary" onClick={exportDealerExcel}>
+            딜러용 요율표 엑셀
+          </button>
+        </div>
+      </div>
       {msg && <div className="msg">{msg}</div>}
       {err && <div className="msg error">{err}</div>}
       <div className="row" style={{ marginBottom: 12 }}>
@@ -81,6 +142,10 @@ export default function Products() {
           </select>
         </label>
         <input placeholder="제품명·코드·성분 검색" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <label className="row">
+          <input type="checkbox" checked={onlySoldout} onChange={(e) => setOnlySoldout(e.target.checked)} />
+          품절/중단만 보기
+        </label>
         <span className="muted">{list.length}개</span>
       </div>
 
@@ -109,11 +174,12 @@ export default function Products() {
               <th>재고/입고</th>
               {isStaff && <th className="num">보령 요율(%) · 내부</th>}
               <th className="num">딜러 요율(%)</th>
+              {isAdmin && <th>딜러 노출</th>}
             </tr>
           </thead>
           <tbody>
             {list.map((p) => (
-              <tr key={p.id}>
+              <tr key={p.id} style={!p.visible ? { opacity: 0.5 } : undefined}>
                 <td>{p.name}</td>
                 <td className="muted">{p.ingredient}</td>
                 <td>{p.class2}</td>
@@ -134,6 +200,13 @@ export default function Products() {
                     p.dealer_rate ?? ''
                   )}
                 </td>
+                {isAdmin && (
+                  <td>
+                    <button className="secondary small" onClick={() => toggleVisible(p)}>
+                      {p.visible ? '공개' : '비노출'}
+                    </button>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -203,21 +276,20 @@ function RateUpload({
           .select('id')
           .single(),
       )
-      // 이전 판의 딜러 요율·노출·섹션·메모는 그대로 이어받는다
-      const carry = new Map<string, { dealer_rate: number | null; visible: boolean; section: string | null; dealer_note: string | null }>()
+      const carry = new Map<string, { visible: boolean; section: string | null; dealer_note: string | null }>()
       if (prevVersionId) {
-        const prev = await q<{ insurance_code: string; dealer_rate: number | null; visible: boolean; section: string | null; dealer_note: string | null }[]>(
-          supabase.from('products').select('insurance_code, dealer_rate, visible, section, dealer_note').eq('rate_version_id', prevVersionId),
+        const prev = await q<{ insurance_code: string; visible: boolean; section: string | null; dealer_note: string | null }[]>(
+          supabase.from('products').select('insurance_code, visible, section, dealer_note').eq('rate_version_id', prevVersionId),
         )
         prev.forEach((p) => carry.set(p.insurance_code, p))
       }
+      // 보령 요율과 딜러 요율은 동일하게 기본 반영
       const prods = items.map(({ boryung_rate, ...it }) => {
-        void boryung_rate
         const c = carry.get(it.insurance_code)
         return {
           ...it,
           rate_version_id: v.id,
-          dealer_rate: c?.dealer_rate ?? null,
+          dealer_rate: boryung_rate,
           visible: c?.visible ?? true,
           section: c?.section ?? '보령',
           dealer_note: c?.dealer_note ?? null,
@@ -231,7 +303,7 @@ function RateUpload({
       )
       const me = (await supabase.auth.getUser()).data.user?.id
       await q(supabase.from('rate_versions').update({ applied_at: new Date().toISOString(), applied_by: me }).eq('id', v.id))
-      onDone(`${version} 요율표를 적용했습니다 (${items.length}개 품목, 처방월 ${effective}부터). 이전 판은 그대로 남아 있습니다.`)
+      onDone(`${version} 요율표를 적용했습니다 (${items.length}개 품목, 보령·딜러 요율 동일 반영, 처방월 ${effective}부터).`)
       setItems(null)
       setDiff(null)
       setFile(null)
@@ -245,7 +317,7 @@ function RateUpload({
   return (
     <div className="card">
       <b>새 요율표 반영</b>
-      <span className="muted"> · 보령에서 받은 요율표 엑셀을 올리면 지난 판과 비교해 보여 드립니다.</span>
+      <span className="muted"> · 보령 요율표 엑셀을 올리면 지난 판과 비교하고 보령·딜러 요율을 동일하게 반영합니다.</span>
       <div className="row" style={{ marginTop: 8 }}>
         <input type="file" accept=".xlsx" onChange={pick} />
         {items && (
