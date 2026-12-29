@@ -311,7 +311,7 @@ export function SettlementDetail() {
   const data = useLoad(async () => {
     const s = await q<Settlement>(supabase.from('settlements').select('*').eq('id', id!).single())
     const [lines, partner, company, memo] = await Promise.all([
-      q<Line[]>(supabase.from('settlement_lines').select('*').eq('settlement_id', id!).order('sort').order('created_at')),
+      q<Line[]>(supabase.from('settlement_lines_safe').select('*').eq('settlement_id', id!).order('sort').order('created_at')),
       q<{ name: string; contact_name: string | null }>(
         supabase.from('partners').select('name, contact_name').eq('id', s.partner_id).single(),
       ),
@@ -409,6 +409,23 @@ export function SettlementDetail() {
       <div className="row no-print" style={{ marginBottom: 8 }}>
         <Link to="/settlements">← 정산서 목록</Link>
         <span style={{ marginLeft: 'auto' }} />
+        {isStaff && s.status !== '작성중' && (
+          <>
+            <button
+              className="secondary"
+              onClick={() => {
+                const txt = `[유안메디] ${d.partner.name} 담당자님, ${ym} 정산서가 확정되었습니다.\n• 정산 통계: ${won(s.stat_total)}원\n• 지급수수료(=계산서 발행금액): ${won(s.pay_total)}원\n• 지급예정일: ${s.pay_due ?? ''}\n${invoiceLine}`
+                void navigator.clipboard?.writeText(txt).catch(() => {})
+                setMsg({ kind: 'ok', text: `${d.partner.name} 정산서 확정 카톡 안내문을 복사했습니다.` })
+              }}
+            >
+              카톡 안내 복사
+            </button>
+            <Link to="/shares" style={{ padding: '8px 12px', borderRadius: 10, border: '1px solid #d6e0fb', background: '#fff', fontWeight: 600 }}>
+              임시 공유링크
+            </Link>
+          </>
+        )}
         <button className="secondary" onClick={excel}>
           엑셀 내려받기
         </button>

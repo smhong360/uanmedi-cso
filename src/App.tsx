@@ -2,7 +2,7 @@ import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import {
   Home as HomeIcon, Building2, Users as UsersIcon, Hospital, KeyRound, Pill, ShieldCheck, Camera, PenLine,
   BarChart3, CalendarClock, Upload, ListChecks, Receipt, History, ChevronDown, LogOut, type LucideIcon,
-  ClipboardList, Megaphone,
+  ClipboardList, Megaphone, TrendingUp, Scale, CheckSquare, Share2,
 } from 'lucide-react'
 import { useAuth } from './lib/auth'
 import { configured, supabase, ROLE_LABEL } from './lib/supabase'
@@ -26,6 +26,11 @@ import Filtering from './pages/Filtering'
 import Boryung from './pages/Boryung'
 import MySubmitted from './pages/MySubmitted'
 import Settlements, { SettlementDetail } from './pages/Settlements'
+import MarginDashboard from './pages/MarginDashboard'
+import BoryungRecon from './pages/BoryungRecon'
+import IssuesBoard from './pages/IssuesBoard'
+import ShareLinks from './pages/ShareLinks'
+import PublicShare from './pages/PublicShare'
 
 interface MenuItem {
   to: string
@@ -40,9 +45,10 @@ const MENU: { group: string; items: MenuItem[] }[] = [
     group: '00 기준정보',
     items: [
       { to: '/company', icon: Building2, label: '유안메디 정보', show: 'all' },
-      { to: '/notices', icon: Megaphone, label: '공지사항', show: 'all' },
-      { to: '/partners', icon: UsersIcon, label: '담당업체', show: 'internal' },
+      { to: '/notices', icon: Megaphone, label: '공지·정책·자료실', show: 'all' },
+      { to: '/partners', icon: UsersIcon, label: '담당업체·서류/교육', show: 'internal' },
       { to: '/clients', icon: Hospital, label: '거래처 관리', show: 'all' },
+      { to: '/issues', icon: CheckSquare, label: '업무·내부이슈', show: 'internal' },
       { to: '/users', icon: KeyRound, label: '사용자·권한', show: 'admin' },
     ],
   },
@@ -51,7 +57,7 @@ const MENU: { group: string; items: MenuItem[] }[] = [
   {
     group: '04 월별통계',
     items: [
-      { to: '/photos', icon: Camera, label: '통계 사진', show: 'all' },
+      { to: '/photos', icon: Camera, label: '통계 사진·PDF', show: 'all' },
       { to: '/stats', icon: ClipboardList, label: '통계관리', show: 'internal' },
       { to: '/entry', icon: PenLine, label: '통계 입력·검수', show: 'internal' },
       { to: '/my-stats', icon: BarChart3, label: '내 통계', show: 'dealer' },
@@ -64,6 +70,7 @@ const MENU: { group: string; items: MenuItem[] }[] = [
     items: [
       { to: '/boryung', icon: Upload, label: '보령 제출', show: 'internal' },
       { to: '/submitted', icon: ListChecks, label: '보령 제출현황', show: 'internal' },
+      { to: '/boryung-recon', icon: Scale, label: '보령 정산 대사·수금', show: 'internal' },
     ],
   },
   {
@@ -71,6 +78,8 @@ const MENU: { group: string; items: MenuItem[] }[] = [
     items: [
       { to: '/settlements', icon: Receipt, label: '정산서', show: 'internal' },
       { to: '/settlements', icon: Receipt, label: '내 정산서·계산서', show: 'dealer' },
+      { to: '/margin', icon: TrendingUp, label: '마진·손익 대시보드', show: 'admin' },
+      { to: '/shares', icon: Share2, label: '외부 공유·임시링크', show: 'internal' },
     ],
   },
   { group: '기록', items: [{ to: '/audit', icon: History, label: '변경 기록', show: 'admin' }] },
@@ -88,6 +97,16 @@ export default function App() {
       </div>
     )
   }
+
+  // 비로그인 임시 공유 링크는 로그인 없이 접근 (보안 RPC로 화이트리스트 항목만 조회)
+  if (loc.pathname.startsWith('/share/')) {
+    return (
+      <Routes>
+        <Route path="/share/:token" element={<PublicShare />} />
+      </Routes>
+    )
+  }
+
   if (auth.loading) return <div className="center-box">불러오는 중…</div>
 
   // 초대 링크로 들어온 경우 비밀번호부터 정한다
@@ -190,12 +209,16 @@ export default function App() {
           {!auth.isDealer && <Route path="/partners" element={<Partners />} />}
           {!auth.isDealer && <Route path="/entry" element={<StatEntry />} />}
           <Route path="/my-stats" element={<MyStats />} />
-          <Route path="/stats" element={<StatManage />} />
+          {!auth.isDealer && <Route path="/stats" element={<StatManage />} />}
           <Route path="/filtering" element={<Filtering />} />
           {!auth.isDealer && <Route path="/submitted" element={<MySubmitted />} />}
+          {!auth.isDealer && <Route path="/boryung" element={<Boryung />} />}
+          {!auth.isDealer && <Route path="/boryung-recon" element={<BoryungRecon />} />}
+          {!auth.isDealer && <Route path="/issues" element={<IssuesBoard />} />}
+          {!auth.isDealer && <Route path="/shares" element={<ShareLinks />} />}
           <Route path="/settlements" element={<Settlements />} />
           <Route path="/settlements/:id" element={<SettlementDetail />} />
-          {!auth.isDealer && <Route path="/boryung" element={<Boryung />} />}
+          {auth.isAdmin && <Route path="/margin" element={<MarginDashboard />} />}
           {auth.isAdmin && <Route path="/users" element={<Users />} />}
           {auth.isAdmin && <Route path="/audit" element={<Audit />} />}
           <Route path="/set-password" element={<SetPassword />} />
