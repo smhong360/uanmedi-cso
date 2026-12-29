@@ -21,14 +21,12 @@ interface Props<T extends { id?: string; archived_at?: string | null }> {
   addLabel?: string
 }
 
-/** 목록 + 행 편집. 삭제 버튼은 없고 '보관'만 있다. */
+/** 목록 + 행 편집. 삭제하면 목록에서 사라지고, 관리자가 '삭제된 자료'에서 되살릴 수 있다. */
 export default function RecordTable<T extends { id?: string; archived_at?: string | null }>(p: Props<T>) {
   const [editing, setEditing] = useState<Partial<T> | null>(null)
   const [isNew, setIsNew] = useState(false)
   const [err, setErr] = useState('')
-  const [showArchived, setShowArchived] = useState(false)
-
-  const rows = showArchived ? p.rows : p.rows.filter((r) => !r.archived_at)
+  const rows = p.rows.filter((r) => !r.archived_at)
   const listCols = p.cols.filter((c) => !c.hideInList)
 
   async function save() {
@@ -55,10 +53,6 @@ export default function RecordTable<T extends { id?: string; archived_at?: strin
             {p.addLabel ?? '추가'}
           </button>
         )}
-        <label className="row">
-          <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
-          보관된 항목도 보기
-        </label>
         <span className="muted">{rows.length}건</span>
       </div>
 
@@ -91,7 +85,7 @@ export default function RecordTable<T extends { id?: string; archived_at?: strin
           </thead>
           <tbody>
             {rows.map((r, i) => (
-              <tr key={r.id ?? i} className={r.archived_at ? 'archived' : ''}>
+              <tr key={r.id ?? i}>
                 {listCols.map((c) => (
                   <td key={c.key}>{c.render ? c.render(r) : fmt(r[c.key], c)}</td>
                 ))}
@@ -111,12 +105,14 @@ export default function RecordTable<T extends { id?: string; archived_at?: strin
                         {' · '}
                         <button
                           className="link"
+                          style={{ color: 'var(--bad)' }}
                           onClick={async () => {
-                            const e = await p.onArchive!(r, !r.archived_at)
+                            if (!window.confirm('삭제할까요? 목록에서 사라집니다.')) return
+                            const e = await p.onArchive!(r, true)
                             if (e) setErr(e)
                           }}
                         >
-                          {r.archived_at ? '복원' : '보관'}
+                          삭제
                         </button>
                       </>
                     )}

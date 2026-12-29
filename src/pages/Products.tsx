@@ -35,6 +35,7 @@ export default function Products() {
   const [onlySoldout, setOnlySoldout] = useState(false)
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
+  const [edit, setEdit] = useState<Product | null>(null)
 
   const versions = useLoad(() =>
     q<Version[]>(supabase.from('rate_versions').select('*').not('applied_at', 'is', null).order('effective_from', { ascending: false })),
@@ -161,6 +162,20 @@ export default function Products() {
         />
       )}
 
+      {edit && (
+        <ProductEditor
+          p={edit}
+          boryungRate={products.data?.rates.get(edit.insurance_code) ?? null}
+          versionId={versionId}
+          onClose={() => setEdit(null)}
+          onSaved={(m) => {
+            setEdit(null)
+            setMsg(m)
+            void products.reload()
+          }}
+        />
+      )}
+
       <div className="table-wrap">
         <table>
           <thead>
@@ -175,6 +190,7 @@ export default function Products() {
               {isStaff && <th className="num">보령 요율(%) · 내부</th>}
               <th className="num">딜러 요율(%)</th>
               {isAdmin && <th>딜러 노출</th>}
+              {isAdmin && <th />}
             </tr>
           </thead>
           <tbody>
@@ -204,6 +220,13 @@ export default function Products() {
                   <td>
                     <button className="secondary small" onClick={() => toggleVisible(p)}>
                       {p.visible ? '공개' : '비노출'}
+                    </button>
+                  </td>
+                )}
+                {isAdmin && (
+                  <td>
+                    <button className="secondary small" onClick={() => setEdit(p)}>
+                      수정
                     </button>
                   </td>
                 )}
@@ -364,6 +387,104 @@ function RateUpload({
           </button>
         </div>
       )}
+    </div>
+  )
+}
+
+/** 제품 한 줄 수정 (관리자). 보령 요율은 내부 표에 따로 저장 */
+function ProductEditor({
+  p,
+  boryungRate,
+  versionId,
+  onClose,
+  onSaved,
+}: {
+  p: Product
+  boryungRate: number | null
+  versionId: string
+  onClose: () => void
+  onSaved: (m: string) => void
+}) {
+  const txt = ['name', 'ingredient', 'class2', 'pack', 'stock', 'policy', 'dealer_note'] as const
+  const label: Record<string, string> = {
+    name: '제품명',
+    ingredient: '성분/함량',
+    class2: '분류',
+    pack: '포장',
+    stock: '재고/입고',
+    policy: '참고 사항(정책)',
+    dealer_note: '딜러 안내 메모',
+  }
+  const [f, setF] = useState<Record<string, string>>({
+    ...Object.fromEntries(txt.map((k) => [k, (p[k] as string | null) ?? ''])),
+    base_price: p.base_price != null ? String(p.base_price) : '',
+    dealer_rate: p.dealer_rate != null ? String(p.dealer_rate) : '',
+    boryung_rate: boryungRate != null ? String(boryungRate) : '',
+  })
+  const [err, setErr] = useState('')
+  const num = (v: string) => (v.trim() === '' ? null : Number(v.replace(/[^0-9.]/g, '')))
+
+  async function save() {
+    setErr('')
+    if (!f.name.trim()) return setErr('제품명을 입력해 주세요.')
+    try {
+      await q(
+        supabase
+          .from('products')
+          .update({
+            ...Object.fromEntries(txt.map((k) => [k, f[k].trim() || null])),
+            name: f.name.trim(),
+            base_price: num(f.base_price),
+            dealer_rate: num(f.dealer_rate),
+          })
+          .eq('id', p.id),
+      )
+      const br = num(f.boryung_rate)
+      if (br !== boryungRate) {
+        await q(
+          supabase
+            .from('product_rates_internal')
+            .upsert({ rate_version_id: versionId, insurance_code: p.insurance_code, boryung_rate: br }),
+        )
+      }
+      onSaved(`${f.name} 정보를 저장했습니다.`)
+    } catch (e) {
+      setErr(errText(e))
+    }
+  }
+
+  return (
+    <div className="card" style={{ marginBottom: 12 }}>
+      <b>
+        {p.name} 수정 <span className="muted">· 보험코드 {p.insurance_code}</span>
+      </b>
+      <div className="edit-grid" style={{ marginTop: 10 }}>
+        {txt.map((k) => (
+          <label key={k}>
+            {label[k]}
+            <input value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />
+          </label>
+        ))}
+        <label>
+          기준가
+          <input value={f.base_price} inputMode="numeric" onChange={(e) => setF({ ...f, base_price: e.target.value })} />
+        </label>
+        <label>
+          딜러 요율(%)
+          <input value={f.dealer_rate} inputMode="decimal" onChange={(e) => setF({ ...f, dealer_rate: e.target.value })} />
+        </label>
+        <label>
+          보령 요율(%) · 내부
+          <input value={f.boryung_rate} inputMode="decimal" onChange={(e) => setF({ ...f, boryung_rate: e.target.value })} />
+        </label>
+      </div>
+      {err && <div className="msg error">{err}</div>}
+      <div className="row" style={{ marginTop: 10 }}>
+        <button onClick={save}>저장</button>
+        <button className="secondary" onClick={onClose}>
+          취소
+        </button>
+      </div>
     </div>
   )
 }

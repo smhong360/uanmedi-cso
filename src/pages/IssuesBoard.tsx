@@ -122,7 +122,7 @@ export default function IssuesBoard() {
   }
 
   async function archiveIssue(id: string) {
-    if (!window.confirm('이 이슈를 보관 처리할까요?')) return
+    if (!window.confirm('이 이슈를 삭제할까요?')) return
     const r = await supabase.from('internal_issues').update({ archived_at: new Date().toISOString() }).eq('id', id)
     if (r.error) return setErr(errText(r.error))
     void reload()
@@ -210,7 +210,7 @@ export default function IssuesBoard() {
                   </td>
                   {isStaff && (
                     <td>
-                      <button className="link muted" onClick={() => archiveIssue(i.id)}>보관</button>
+                      <button className="link" style={{ color: 'var(--bad)' }} onClick={() => archiveIssue(i.id)}>삭제</button>
                     </td>
                   )}
                 </tr>

@@ -39,18 +39,81 @@ function versionFor(date: string) {
 
 const today = () => new Date().toISOString().slice(0, 10)
 
+/** 필터링 화면의 한 줄: 거래처 관리의 거래처 + 그 거래처의 최신 회신 (회신이 없으면 미확인) */
+interface FRow extends Reply {
+  key: string
+  replyId: string | null
+  code_on: string | null
+}
+interface ClientLite {
+  id: string
+  name: string
+  biz_no: string
+  kind: string
+  partner_id: string | null
+  boryung_code_on: string | null
+  archived_at: string | null
+}
+const digits = (s: string) => s.replace(/[^0-9]/g, '')
+export const NO_REPLY = '미확인'
+
 export default function Filtering() {
   const { isStaff, isDealer } = useAuth()
   const [tab, setTab] = useState<'latest' | 'history' | 'add'>('latest')
   const [search, setSearch] = useState('')
   const [resultFilter, setResultFilter] = useState('')
   const [partnerFilter, setPartnerFilter] = useState('')
+  const [edit, setEdit] = useState<{ row: FRow; mode: 'fix' | 'new' } | null>(null)
 
-  const latest = useLoad(() => q<Reply[]>(supabase.from('filtering_latest').select('*').order('client_name')), [])
+  const latest = useLoad(async () => {
+    const [replies, clients] = await Promise.all([
+      q<Reply[]>(supabase.from('filtering_latest').select('*').order('client_name')),
+      q<ClientLite[]>(supabase.from('clients').select('id, name, biz_no, kind, partner_id, boryung_code_on, archived_at').order('name')),
+    ])
+    const byBiz = new Map(replies.map((r) => [digits(r.biz_no), r]))
+    const used = new Set<string>()
+    const rows: FRow[] = []
+    for (const c of clients) {
+      if (c.archived_at) continue
+      const r = byBiz.get(digits(c.biz_no))
+      if (r) used.add(r.id)
+      rows.push({
+        ...(r ?? {
+          id: '',
+          version: '',
+          asked_on: null,
+          replied_on: null,
+          blocked_items: null,
+          base_amount: null,
+          boryung_note: null,
+          source: '',
+          archived_at: null,
+          result: NO_REPLY,
+        }),
+        kind: r?.kind ?? c.kind,
+        client_name: c.name,
+        biz_no: c.biz_no,
+        client_id: c.id,
+        partner_id: c.partner_id,
+        key: c.id,
+        replyId: r?.id ?? null,
+        code_on: c.boryung_code_on,
+      })
+    }
+    // 회신은 있는데 거래처 관리에 없는 곳 (내부만)
+    for (const r of replies)
+      if (!used.has(r.id)) rows.push({ ...r, key: 'r' + r.id, replyId: r.id, code_on: null })
+    return rows.sort((a, b) => a.client_name.localeCompare(b.client_name, 'ko'))
+  }, [])
   const history = useLoad(
     () =>
       q<Reply[]>(
-        supabase.from('filtering_replies').select('*').order('version', { ascending: false }).order('client_name'),
+        supabase
+          .from('filtering_replies')
+          .select('*')
+          .is('archived_at', null)
+          .order('version', { ascending: false })
+          .order('client_name'),
       ),
     [],
   )
@@ -62,11 +125,9 @@ export default function Filtering() {
     (!resultFilter || r.result === resultFilter) &&
     (!partnerFilter || r.partner_id === partnerFilter)
 
-  async function archive(r: Reply, on: boolean) {
-    const res = await supabase
-      .from('filtering_replies')
-      .update({ archived_at: on ? new Date().toISOString() : null })
-      .eq('id', r.id)
+  async function remove(r: Reply) {
+    if (!window.confirm(`${r.client_name} ${r.version} 회신을 삭제할까요?`)) return
+    const res = await supabase.from('filtering_replies').update({ archived_at: new Date().toISOString() }).eq('id', r.id)
     if (res.error) return alertErr(res.error)
     await Promise.all([latest.reload(), history.reload()])
   }
@@ -76,14 +137,18 @@ export default function Filtering() {
     for (const r of latest.data ?? []) m.set(r.result, (m.get(r.result) ?? 0) + 1)
     return m
   }, [latest.data])
+  const allResults = [NO_REPLY, ...RESULTS]
 
   return (
     <div>
       <h1>거래처 필터링</h1>
-      <p className="muted">
-        보령 회신은 거래처별로 쌓아 두고, 가장 최근 회신버전을 그 거래처의 현재 결과로 씁니다. 보령 원본 파일은
-        그대로 보관합니다.
-      </p>
+      {!isDealer && (
+        <p className="muted">
+          거래처 관리에 있는 거래처는 모두 여기 나옵니다. 회신이 없으면 '미확인'이고, [수정]으로 결과·문의일·코드등록일을
+          바로 넣을 수 있어요. 가장 최근 회신이 그 거래처의 현재 결과예요.
+        </p>
+      )}
+
       <div className="row" style={{ marginBottom: 12 }}>
         <button className={tab === 'latest' ? '' : 'secondary'} onClick={() => setTab('latest')}>
           거래처별 최신
@@ -95,7 +160,7 @@ export default function Filtering() {
         )}
         {isStaff && (
           <button className={tab === 'add' ? '' : 'secondary'} onClick={() => setTab('add')}>
-            회신 입력
+            회신 여러 건 입력
           </button>
         )}
       </div>
@@ -103,18 +168,20 @@ export default function Filtering() {
       {tab !== 'add' && (
         <>
           <div className="stats" style={{ marginBottom: 12 }}>
-            {RESULTS.filter((r) => counts.get(r)).map((r) => (
-              <div key={r} className="stat">
-                {r}
-                <b>{counts.get(r)}곳</b>
-              </div>
-            ))}
+            {allResults
+              .filter((r) => counts.get(r))
+              .map((r) => (
+                <div key={r} className="stat">
+                  {r}
+                  <b>{counts.get(r)}곳</b>
+                </div>
+              ))}
           </div>
           <div className="row" style={{ marginBottom: 12 }}>
             <input placeholder="거래처명·사업자번호 검색" value={search} onChange={(e) => setSearch(e.target.value)} />
             <select value={resultFilter} onChange={(e) => setResultFilter(e.target.value)}>
               <option value="">전체 결과</option>
-              {RESULTS.map((r) => (
+              {allResults.map((r) => (
                 <option key={r}>{r}</option>
               ))}
             </select>
@@ -132,6 +199,18 @@ export default function Filtering() {
         </>
       )}
 
+      {edit && (
+        <ReplyEditor
+          row={edit.row}
+          mode={edit.mode}
+          onClose={() => setEdit(null)}
+          onSaved={async () => {
+            setEdit(null)
+            await Promise.all([latest.reload(), history.reload()])
+          }}
+        />
+      )}
+
       {tab === 'latest' && (
         <div className="table-wrap">
           {latest.error && <div className="msg error">{latest.error}</div>}
@@ -145,29 +224,46 @@ export default function Filtering() {
                 <th>불가품목</th>
                 <th className="num">기준금액</th>
                 <th>보령 비고</th>
-                <th>회신버전</th>
+                <th>문의일</th>
                 <th>회신일</th>
+                <th>코드등록일</th>
+                {!isDealer && <th>회신버전</th>}
                 {!isDealer && <th>출처</th>}
+                {isStaff && <th />}
               </tr>
             </thead>
             <tbody>
               {(latest.data ?? []).filter(match).map((r) => (
-                <tr key={r.id}>
+                <tr key={r.key}>
                   <td>
                     {r.client_name}
-                    {!r.client_id && <span className="badge warn">거래처 미등록</span>}
+                    {!r.client_id && !isDealer && <span className="badge warn">거래처 미등록</span>}
                   </td>
                   <td>{r.biz_no}</td>
                   {!isDealer && <td>{r.partner_id ? pname.get(r.partner_id) : '미배정'}</td>}
                   <td>
-                    <span className={resultClass(r.result)}>{r.result}</span>
+                    <span className={r.result === NO_REPLY ? 'badge' : resultClass(r.result)}>{r.result}</span>
                   </td>
                   <td>{r.blocked_items}</td>
                   <td className="num">{r.base_amount ? r.base_amount.toLocaleString('ko-KR') : ''}</td>
                   <td>{r.boryung_note}</td>
-                  <td>{r.version}</td>
+                  <td>{r.asked_on}</td>
                   <td>{r.replied_on}</td>
+                  <td>{r.code_on}</td>
+                  {!isDealer && <td>{r.version}</td>}
                   {!isDealer && <td>{r.source}</td>}
+                  {isStaff && (
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      <button className="secondary small" onClick={() => setEdit({ row: r, mode: r.replyId ? 'fix' : 'new' })}>
+                        수정
+                      </button>{' '}
+                      {r.replyId && (
+                        <button className="secondary small" onClick={() => setEdit({ row: r, mode: 'new' })}>
+                          새 회신
+                        </button>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -196,7 +292,7 @@ export default function Filtering() {
             </thead>
             <tbody>
               {(history.data ?? []).filter(match).map((r) => (
-                <tr key={r.id} style={r.archived_at ? { opacity: 0.45 } : undefined}>
+                <tr key={r.id}>
                   <td>{r.version}</td>
                   <td>{r.asked_on}</td>
                   <td>{r.replied_on}</td>
@@ -211,9 +307,15 @@ export default function Filtering() {
                   <td>{r.boryung_note}</td>
                   <td>{r.source}</td>
                   {isStaff && (
-                    <td>
-                      <button className="secondary small" onClick={() => archive(r, !r.archived_at)}>
-                        {r.archived_at ? '보관 해제' : '보관'}
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      <button
+                        className="secondary small"
+                        onClick={() => setEdit({ row: { ...r, key: r.id, replyId: r.id, code_on: null }, mode: 'fix' })}
+                      >
+                        수정
+                      </button>{' '}
+                      <button className="secondary small" style={{ color: 'var(--bad)' }} onClick={() => remove(r)}>
+                        삭제
                       </button>
                     </td>
                   )}
@@ -232,6 +334,132 @@ export default function Filtering() {
           }}
         />
       )}
+    </div>
+  )
+}
+
+/** 한 거래처의 회신 고치기(fix) 또는 새 회신 추가(new). 코드등록일은 거래처 관리에 저장. */
+function ReplyEditor({
+  row,
+  mode,
+  onClose,
+  onSaved,
+}: {
+  row: FRow
+  mode: 'fix' | 'new'
+  onClose: () => void
+  onSaved: () => Promise<void>
+}) {
+  const fresh = mode === 'new'
+  const [f, setF] = useState({
+    result: fresh || row.result === NO_REPLY ? '검토중' : row.result,
+    asked_on: fresh ? '' : row.asked_on ?? '',
+    replied_on: fresh ? '' : row.replied_on ?? '',
+    version: fresh ? '' : row.version,
+    blocked_items: fresh ? '' : row.blocked_items ?? '',
+    base_amount: fresh ? '' : row.base_amount != null ? String(row.base_amount) : '',
+    boryung_note: fresh ? '' : row.boryung_note ?? '',
+    source: fresh || !row.source ? '카톡' : row.source,
+    code_on: row.code_on ?? '',
+  })
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const set = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v }))
+
+  async function save() {
+    setErr('')
+    setBusy(true)
+    try {
+      const body = {
+        result: f.result,
+        asked_on: f.asked_on || null,
+        replied_on: f.replied_on || null,
+        version: f.version || versionFor(f.replied_on || f.asked_on || today()),
+        blocked_items: f.blocked_items || null,
+        base_amount: f.base_amount ? Number(f.base_amount.replace(/[^0-9]/g, '')) : null,
+        boryung_note: f.boryung_note || null,
+        source: f.source,
+      }
+      if (mode === 'fix' && row.replyId) {
+        await q(supabase.from('filtering_replies').update(body).eq('id', row.replyId))
+      } else {
+        await q(
+          supabase
+            .from('filtering_replies')
+            .insert({ ...body, kind: row.kind, client_name: row.client_name, biz_no: row.biz_no, client_id: row.client_id }),
+        )
+      }
+      if (row.client_id && (f.code_on || null) !== (row.code_on || null)) {
+        await q(supabase.from('clients').update({ boryung_code_on: f.code_on || null }).eq('id', row.client_id))
+      }
+      await onSaved()
+    } catch (e) {
+      setErr(errText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="card" style={{ marginBottom: 12 }}>
+      <b>
+        {row.client_name} · {mode === 'fix' && row.replyId ? `회신 수정 (${row.version})` : '새 회신 입력'}
+      </b>
+      <div className="edit-grid" style={{ marginTop: 10 }}>
+        <label>
+          결과
+          <select value={f.result} onChange={(e) => set('result', e.target.value)}>
+            {RESULTS.map((r) => (
+              <option key={r}>{r}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          출처
+          <select value={f.source} onChange={(e) => set('source', e.target.value)}>
+            {SOURCES.map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          문의일
+          <input type="date" value={f.asked_on} onChange={(e) => set('asked_on', e.target.value)} />
+        </label>
+        <label>
+          회신일
+          <input type="date" value={f.replied_on} onChange={(e) => set('replied_on', e.target.value)} />
+        </label>
+        <label>
+          불가품목
+          <input value={f.blocked_items} onChange={(e) => set('blocked_items', e.target.value)} />
+        </label>
+        <label>
+          기준금액
+          <input value={f.base_amount} inputMode="numeric" onChange={(e) => set('base_amount', e.target.value)} />
+        </label>
+        <label>
+          보령 비고
+          <input value={f.boryung_note} onChange={(e) => set('boryung_note', e.target.value)} />
+        </label>
+        <label>
+          코드등록일
+          <input type="date" value={f.code_on} disabled={!row.client_id} onChange={(e) => set('code_on', e.target.value)} />
+        </label>
+        <label>
+          회신버전 <span className="muted">(비우면 회신일로 자동)</span>
+          <input value={f.version} onChange={(e) => set('version', e.target.value)} placeholder="v26.12.29" />
+        </label>
+      </div>
+      {err && <div className="msg error">{err}</div>}
+      <div className="row" style={{ marginTop: 10 }}>
+        <button disabled={busy} onClick={save}>
+          저장
+        </button>
+        <button className="secondary" onClick={onClose}>
+          취소
+        </button>
+      </div>
     </div>
   )
 }
@@ -273,7 +501,7 @@ function AddReplies({ onDone }: { onDone: () => Promise<void> }) {
   const [busy, setBusy] = useState(false)
 
   const clients = useLoad(
-    () => q<{ name: string; biz_no: string; kind: string }[]>(supabase.from('clients').select('name, biz_no, kind')),
+    () => q<{ name: string; biz_no: string; kind: string; code: string }[]>(supabase.from('clients').select('name, biz_no, kind, code')),
     [],
   )
   const byName = useMemo(() => new Map((clients.data ?? []).map((c) => [c.name, c])), [clients.data])
@@ -359,6 +587,18 @@ function AddReplies({ onDone }: { onDone: () => Promise<void> }) {
         })),
       )
       if (ins.error) throw ins.error
+      // 거래처 관리에 없는 사업자번호는 거래처로도 추가 (한 번만 입력)
+      const known = new Set((clients.data ?? []).map((c) => digits(c.biz_no)))
+      let n = Math.max(0, ...(clients.data ?? []).map((c) => Number(c.code.replace(/\D/g, '')) || 0))
+      const fresh = good.filter((r, i, a) => !known.has(digits(r.biz_no)) && a.findIndex((x) => digits(x.biz_no) === digits(r.biz_no)) === i)
+      if (fresh.length) {
+        const add = await supabase.from('clients').insert(
+          fresh.map((r) => ({ code: `C${String(++n).padStart(3, '0')}`, name: r.client_name.trim(), biz_no: r.biz_no.trim(), kind: r.kind || '의원' })),
+        )
+        if (add.error) throw new Error(`회신은 저장했지만 거래처 추가 중 오류: ${errText(add.error)}`)
+        // 새 거래처와 회신 연결 (트리거가 사업자번호로 연결)
+        await supabase.from('filtering_replies').update({ version }).eq('version', version).is('client_id', null)
+      }
       await onDone()
     } catch (e) {
       setMsg(errText(e))

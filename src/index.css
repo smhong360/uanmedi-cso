@@ -310,3 +310,8 @@ td.actions button:disabled { opacity: 0.4; cursor: not-allowed; }
 .notice-pop-body { padding: 18px 22px 6px; overflow-y: auto; }
 .notice-pop-body h2 { margin: 0 0 4px; font-size: 18px; }
 .notice-pop-foot { display: flex; justify-content: space-between; align-items: center; padding: 12px 18px; border-top: 1px solid #eef0f4; }
+
+/* 간단 수정 창 (필터링·제품) */
+.edit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 14px; }
+.edit-grid > label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted, #667); }
+.edit-grid > label input, .edit-grid > label select { width: 100%; box-sizing: border-box; }

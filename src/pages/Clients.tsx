@@ -126,7 +126,6 @@ export default function Clients() {
     ...(isDealer ? [] : [{ h: '등록자', v: (c: C) => who(c.created_by), f: (c: C) => who(c.created_by) }]),
     { h: '수정일시', v: (c) => dt(c.updated_at), t: (c) => dt(c.updated_at), f: (c) => s_(c.updated_at?.slice(0, 10)) },
     ...(isDealer ? [] : [{ h: '수정자', v: (c: C) => who(c.updated_by), f: (c: C) => who(c.updated_by) }]),
-    { h: '사용여부', v: (c) => (c.archived_at ? <span className="badge bad">N</span> : 'Y'), t: (c) => (c.archived_at ? 'N' : 'Y') },
     { h: '비고', v: (c) => c.note, f: (c) => s_(c.note) },
   ]
 
@@ -134,7 +133,7 @@ export default function Clients() {
   const digits = (v: string) => v.replace(/\D/g, '')
   const rows = (data?.clients ?? []).filter(
     (c) =>
-      (qry.archived || !c.archived_at) &&
+      !c.archived_at &&
       has(c.name, qry.name) &&
       (!qry.biz.trim() || digits(c.biz_no).includes(digits(qry.biz))) &&
       (!qry.kind || c.kind === qry.kind) &&
@@ -256,10 +255,7 @@ export default function Clients() {
           <label>비고</label>
           <input value={draft.note} onChange={(e) => dq('note', e.target.value)} />
           <span />
-          <label className="check-cell">
-            <input type="checkbox" checked={draft.archived} onChange={(e) => dq('archived', e.target.checked)} />
-            삭제건 포함 조회
-          </label>
+          <span />
         </div>
         <div className="search-actions">
           <button onClick={runSearch} title="F1 또는 Enter">
@@ -486,12 +482,12 @@ function ClientPanel(props: {
     }
   }
 
-  async function archive(on: boolean) {
-    if (on && !window.confirm(`${f.name}을(를) 삭제할까요? 목록과 미제출 확인에서 빠지고, 지난 통계·정산 기록은 그대로 남아요. '삭제건 포함 조회'로 다시 찾아 되살릴 수 있어요.`)) return
-    const r = await supabase.from('clients').update({ archived_at: on ? new Date().toISOString() : null }).eq('id', props.c.id!)
+  async function remove() {
+    if (!window.confirm(`${f.name}을(를) 삭제할까요? 모든 목록에서 사라집니다. 지난 통계·정산 금액은 그대로 남아요.`)) return
+    const r = await supabase.from('clients').update({ archived_at: new Date().toISOString() }).eq('id', props.c.id!)
     if (r.error) return setMsg({ ok: false, text: errText(r.error) })
     await props.onSaved(props.c.id!)
-    setF((x) => ({ ...x, archived_at: on ? new Date().toISOString() : null }))
+    props.onClose()
   }
 
   async function upload(file: File) {
@@ -524,7 +520,6 @@ function ClientPanel(props: {
         </button>
       </div>
       <div className="side-body">
-        {f.archived_at && <div className="msg error">삭제된 거래처예요. 아래 '삭제 취소'로 되살릴 수 있어요.</div>}
         <div className="form4">
           <label>코드</label>
           {txt('code', { required: true })}
@@ -670,8 +665,8 @@ function ClientPanel(props: {
               닫기
             </button>
             {!isNew && (
-              <button className="secondary" style={{ marginLeft: 'auto', color: f.archived_at ? undefined : 'var(--bad)' }} onClick={() => archive(!f.archived_at)}>
-                {f.archived_at ? '삭제 취소' : '삭제'}
+              <button className="secondary" style={{ marginLeft: 'auto', color: 'var(--bad)' }} onClick={remove}>
+                삭제
               </button>
             )}
           </div>

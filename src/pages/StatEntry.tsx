@@ -162,6 +162,7 @@ export default function StatEntry() {
   }
 
   async function archive(r: Row) {
+    if (!window.confirm('이 통계 줄을 삭제할까요?')) return
     const { error } = await supabase.from('stat_rows').update({ archived_at: new Date().toISOString() }).eq('id', r.id)
     if (error) setErr(errText(error))
     void rows.reload()
@@ -362,7 +363,7 @@ export default function StatEntry() {
                       </td>
                       <td>
                         {!locked && isStaff && (
-                          <button className="link" onClick={() => archive(r)}>보관</button>
+                          <button className="link" onClick={() => archive(r)}>삭제</button>
                         )}
                       </td>
                     </tr>

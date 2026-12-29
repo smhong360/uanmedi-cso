@@ -152,9 +152,11 @@ export default function Missing() {
               </button>
             ))}
         </div>
-        <p className="muted" style={{ marginBottom: 0 }}>
-          미제출처 = 담당업체가 있는 거래 중 거래처 중 이 처방월 통계 사진이 아직 없고 '이번 달 없음'도 아닌 곳.
-        </p>
+        {!auth.isDealer && (
+          <p className="muted" style={{ marginBottom: 0 }}>
+            미제출처 = 담당업체가 있는 거래 중 거래처 중 이 처방월 통계 사진이 아직 없고 '이번 달 없음'도 아닌 곳.
+          </p>
+        )}
       </div>
 
       {groups.length === 0 && <div className="msg">미제출 거래처가 없습니다.</div>}

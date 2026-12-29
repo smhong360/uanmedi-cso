@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { supabase } from '../lib/supabase'
+import { supabase, errText } from '../lib/supabase'
 import { useLoad, q } from '../lib/data'
 
 interface Log {
@@ -58,6 +58,89 @@ function changes(l: Log): string {
 }
 const fmt = (v: unknown) => (v == null || v === '' ? '(빈칸)' : String(v))
 
+/** 삭제(목록에서 사라짐)된 자료를 되살릴 수 있는 표들: [표, 이름 칸, 화면 이름] */
+const TRASH: [string, string, string][] = [
+  ['clients', 'name', '거래처'],
+  ['partners', 'name', '담당업체'],
+  ['filtering_replies', 'client_name', '필터링 회신'],
+  ['notices', 'title', '공지·자료실'],
+  ['stat_photos', 'file_name', '통계 사진·PDF'],
+  ['stat_rows', 'product_name', '통계 줄'],
+  ['internal_issues', 'title', '내부 이슈'],
+  ['boryung_submissions', 'note', '보령 제출'],
+]
+interface Trashed {
+  table: string
+  label: string
+  id: string
+  name: string
+  at: string
+}
+
+function Trash() {
+  const [msg, setMsg] = useState('')
+  const trash = useLoad(async () => {
+    const parts = await Promise.all(
+      TRASH.map(async ([t, col, label]) => {
+        const r = await supabase.from(t).select(`id, ${col}, archived_at`).not('archived_at', 'is', null).order('archived_at', { ascending: false }).limit(200)
+        if (r.error) return [] as Trashed[]
+        return ((r.data ?? []) as unknown as Record<string, string>[]).map((x) => ({
+          table: t,
+          label,
+          id: x.id,
+          name: x[col] ?? '',
+          at: x.archived_at,
+        }))
+      }),
+    )
+    return parts.flat().sort((a, b) => b.at.localeCompare(a.at))
+  }, [])
+
+  async function restore(x: Trashed) {
+    if (!window.confirm(`${x.label} '${x.name}'을(를) 되살릴까요?`)) return
+    const r = await supabase.from(x.table).update({ archived_at: null }).eq('id', x.id)
+    setMsg(r.error ? errText(r.error) : `${x.label} '${x.name}'을(를) 되살렸습니다.`)
+    void trash.reload()
+  }
+
+  return (
+    <div className="card" style={{ marginBottom: 16 }}>
+      <b>삭제된 자료</b>
+      <span className="muted"> · 삭제하면 모든 화면에서 사라지고, 실수로 지운 것은 여기서 되살릴 수 있어요.</span>
+      {msg && <div className="msg">{msg}</div>}
+      {trash.data && trash.data.length === 0 && <div className="muted" style={{ marginTop: 8 }}>삭제된 자료가 없습니다.</div>}
+      {trash.data && trash.data.length > 0 && (
+        <div className="table-wrap" style={{ maxHeight: 320, overflow: 'auto', marginTop: 8 }}>
+          <table>
+            <thead>
+              <tr>
+                <th>삭제한 시각</th>
+                <th>화면</th>
+                <th>내용</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {trash.data.map((x) => (
+                <tr key={x.table + x.id}>
+                  <td style={{ whiteSpace: 'nowrap' }}>{x.at.slice(0, 16).replace('T', ' ')}</td>
+                  <td>{x.label}</td>
+                  <td>{x.name}</td>
+                  <td>
+                    <button className="secondary small" onClick={() => restore(x)}>
+                      되살리기
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function Audit() {
   const [table, setTable] = useState('')
   const [limit, setLimit] = useState(200)
@@ -74,7 +157,8 @@ export default function Audit() {
   return (
     <div>
       <h1>변경 기록</h1>
-      <p className="muted">누가 언제 무엇을 바꿨는지 모두 남습니다. 지워진 데이터는 없고 '보관'만 있습니다.</p>
+      <p className="muted">누가 언제 무엇을 바꿨는지 모두 남습니다.</p>
+      <Trash />
       <div className="row" style={{ marginBottom: 12 }}>
         <select value={table} onChange={(e) => setTable(e.target.value)}>
           <option value="">전체</option>

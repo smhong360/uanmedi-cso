@@ -206,11 +206,11 @@ export default function Boryung() {
   }
 
   async function archiveSub(s: Submission) {
-    const why = window.prompt('이 제출 기록을 보관(취소) 처리하는 이유를 적어 주세요.')
+    const why = window.prompt('이 제출 기록을 삭제하는 이유를 적어 주세요.')
     if (!why) return
     const r = await supabase
       .from('boryung_submissions')
-      .update({ archived_at: new Date().toISOString(), note: `${s.note ?? ''} [보관: ${why}]`.trim() })
+      .update({ archived_at: new Date().toISOString(), note: `${s.note ?? ''} [삭제: ${why}]`.trim() })
       .eq('id', s.id)
     if (r.error) return window.alert(errText(r.error))
     await data.reload()
@@ -407,8 +407,8 @@ export default function Boryung() {
             </tr>
           </thead>
           <tbody>
-            {d!.subs.map((s) => (
-              <tr key={s.id} style={s.archived_at ? { opacity: 0.45 } : undefined}>
+            {d!.subs.filter((s) => !s.archived_at).map((s) => (
+              <tr key={s.id}>
                 <td>{s.seq}차</td>
                 <td>{s.submitted_on}</td>
                 <td>{s.qty_column}</td>
@@ -427,8 +427,8 @@ export default function Boryung() {
                 {isAdmin && (
                   <td>
                     {!s.archived_at && (
-                      <button className="secondary small" onClick={() => archiveSub(s)}>
-                        보관
+                      <button className="secondary small" style={{ color: 'var(--bad)' }} onClick={() => archiveSub(s)}>
+                        삭제
                       </button>
                     )}
                   </td>

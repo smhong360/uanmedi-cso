@@ -203,7 +203,7 @@ export default function MyStats() {
       {(clientId || mode === 'grouped') &&
         groups.map(([name, rs]) => (
           <div key={name} className="card table-wrap">
-            <b>{name}</b> <span className="muted">통계 {won(total(rs))} · 보령 제출대상 {won(target(rs))}</span>
+            <b>{name}</b> <span className="muted">통계 {won(total(rs))}{isDealer ? '' : ` · 보령 제출대상 ${won(target(rs))}`}</span>
             <table style={{ marginTop: 8 }}>
               {head(false)}
               <tbody>{rs.map((r) => line(r, false))}</tbody>

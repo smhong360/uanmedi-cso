@@ -118,9 +118,9 @@ export default function Notices() {
     void reload()
   }
 
-  async function remove(n: Notice, on: boolean) {
-    if (on && !window.confirm(`'${n.title}' 공지를 보관(삭제)할까요?`)) return
-    const r = await supabase.from('notices').update({ archived_at: on ? new Date().toISOString() : null }).eq('id', n.id)
+  async function remove(n: Notice) {
+    if (!window.confirm(`'${n.title}' 공지를 삭제할까요?`)) return
+    const r = await supabase.from('notices').update({ archived_at: new Date().toISOString() }).eq('id', n.id)
     if (r.error) return setErr(errText(r.error))
     void reload()
   }
@@ -168,7 +168,7 @@ export default function Notices() {
   }
 
   const list = (data?.notices ?? [])
-    .filter((n) => (showOld || isLive(n) || (n.start_on > today() && !n.archived_at)) && (!catFilter || (n.category ?? '공지') === catFilter))
+    .filter((n) => !n.archived_at && (showOld || isLive(n) || (n.start_on > today() && !n.archived_at)) && (!catFilter || (n.category ?? '공지') === catFilter))
     .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)))
 
   return (
@@ -305,12 +305,12 @@ export default function Notices() {
                       ? <span className="badge good">✓ 확인 완료</span>
                       : <button className="small" onClick={() => markRead(n)}>내용 확인 완료</button>
                   )}
-                  {isStaff && !n.archived_at && (
+                  {isStaff && (
                     <button className="secondary small" onClick={() => setEdit(n)}>수정</button>
                   )}
                   {isStaff && (
-                    <button className="secondary small" style={{ color: n.archived_at ? undefined : 'var(--bad)' }} onClick={() => remove(n, !n.archived_at)}>
-                      {n.archived_at ? '되살리기' : '보관'}
+                    <button className="secondary small" style={{ color: 'var(--bad)' }} onClick={() => remove(n)}>
+                      삭제
                     </button>
                   )}
                 </div>
