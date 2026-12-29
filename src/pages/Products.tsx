@@ -4,6 +4,7 @@ import { supabase, errText, won } from '../lib/supabase'
 import { useLoad, q, safeKey } from '../lib/data'
 import { parseRateSheet, diffRates, type RateItem, type RateDiff } from '../lib/rateSheet'
 import { downloadBlob } from '../lib/boryungExcel'
+import SettlePolicies, { type Policy } from './SettlePolicies'
 
 interface Version {
   id: string
@@ -44,6 +45,28 @@ export default function Products() {
     if (!versionId && versions.data?.length) setVersionId(versions.data[0].id)
   }, [versions.data, versionId])
 
+  // 프로모션 조건 (요율·기간만, 보령 기본요율은 들어 있지 않음). 읽을 수 없으면 빈 목록
+  const policies = useLoad(
+    () =>
+      q<Policy[]>(supabase.from('settle_policies').select('*').eq('active', true).is('archived_at', null).order('created_at')).catch(
+        () => [] as Policy[],
+      ),
+    [],
+  )
+  /** 품목의 프로모션: 기본요율 = 딜러 요율. 고정 → 정책 요율 - 기본, 가산 → 정책 값 */
+  function promoOf(p: Product) {
+    const pol = (policies.data ?? []).find(
+      (x) => (x.product_tag && x.product_tag === p.policy) || (x.product_codes ?? []).includes(p.insurance_code),
+    )
+    if (!pol || !pol.apply_dealer || p.dealer_rate == null) return null
+    const add = pol.rate_kind === '고정' ? pol.rate_value - Number(p.dealer_rate) : pol.rate_value
+    if (add <= 0) return null
+    return { add, total: Number(p.dealer_rate) + add, pol }
+  }
+  const pct = (v: number | null | undefined) => (v == null ? '' : `${Math.round(v * 100) / 100}%`)
+  const ymd = (d: string) => d.slice(0, 7).replace('-', '.')
+  const [showPolicies, setShowPolicies] = useState(false)
+
   const products = useLoad(async () => {
     if (!versionId) return { list: [] as Product[], rates: new Map<string, number>() }
     const list = await q<Product[]>(supabase.from('products').select('*').eq('rate_version_id', versionId).is('archived_at', null).order('name'))
@@ -56,12 +79,6 @@ export default function Products() {
     }
     return { list, rates }
   }, [versionId, isStaff])
-
-  async function setDealerRate(p: Product, v: string) {
-    const { error } = await supabase.from('products').update({ dealer_rate: v === '' ? null : Number(v) }).eq('id', p.id)
-    if (error) setErr(errText(error))
-    else void products.reload()
-  }
 
   async function toggleVisible(p: Product) {
     const { error } = await supabase.from('products').update({ visible: !p.visible }).eq('id', p.id)
@@ -96,7 +113,7 @@ export default function Products() {
     const ExcelJS = (await import('exceljs')).default
     const wb = new ExcelJS.Workbook()
     const ws = wb.addWorksheet('딜러용 요율표')
-    ws.addRow(['제품명', '성분/함량', '분류', '포장', '기준가', '보험코드', '재고/입고', '딜러 요율(%)', '안내 메모'])
+    ws.addRow(['제품명', '성분/함량', '분류', '포장', '기준가', '보험코드', '재고/입고', '요율(%)', '기본요율(%)', '프로모션(%)', '프로모션 내용', '안내 메모'])
     ws.getRow(1).font = { bold: true }
     list
       .filter((p) => p.visible)
@@ -109,7 +126,10 @@ export default function Products() {
           p.base_price ?? '',
           p.insurance_code,
           p.stock ?? '',
+          p.dealer_rate == null ? '' : promoOf(p)?.total ?? Number(p.dealer_rate),
           p.dealer_rate ?? '',
+          promoOf(p)?.add ?? '',
+          promoOf(p) ? p.policy ?? '' : '',
           p.dealer_note ?? '',
         ]),
       )
@@ -172,6 +192,19 @@ export default function Products() {
         />
       )}
 
+      {isStaff && (
+        <div style={{ marginBottom: 12 }}>
+          <button className="secondary" onClick={() => setShowPolicies(!showPolicies)}>
+            {showPolicies ? '프로모션·소액처 조건 닫기' : '프로모션·소액처 조건 보기/수정'}
+          </button>
+          {showPolicies && (
+            <div className="card" style={{ marginTop: 8 }}>
+              <SettlePolicies embedded onChanged={() => void policies.reload()} />
+            </div>
+          )}
+        </div>
+      )}
+
       {edit && (
         <ProductEditor
           p={edit}
@@ -197,8 +230,11 @@ export default function Products() {
               <th className="num">기준가</th>
               <th>보험코드</th>
               <th>재고/입고</th>
-              {isStaff && <th className="num">보령 요율(%) · 내부</th>}
-              <th className="num">딜러 요율(%)</th>
+              {isStaff && <th className="num">보령 요율 · 내부</th>}
+              <th className="num">요율</th>
+              <th className="num">기본요율</th>
+              <th className="num">프로모션</th>
+              <th>프로모션 내용</th>
               {isAdmin && <th>딜러 노출</th>}
               {isAdmin && <th />}
             </tr>
@@ -206,26 +242,39 @@ export default function Products() {
           <tbody>
             {list.map((p) => (
               <tr key={p.id} style={!p.visible ? { opacity: 0.5 } : undefined}>
-                <td>{p.name}</td>
+                <td style={{ whiteSpace: 'nowrap' }}>{p.name}</td>
                 <td className="muted">{p.ingredient}</td>
-                <td>{p.class2}</td>
+                <td style={{ whiteSpace: 'nowrap' }}>{p.class2}</td>
                 <td>{p.pack}</td>
                 <td className="num">{won(p.base_price)}</td>
                 <td>{p.insurance_code}</td>
                 <td className={/품절|중단/.test(p.stock ?? '') ? 'bad' : ''}>{p.stock}</td>
-                {isStaff && <td className="num">{products.data?.rates.get(p.insurance_code) ?? ''}</td>}
-                <td className="num">
-                  {isAdmin ? (
-                    <input
-                      type="number"
-                      defaultValue={p.dealer_rate ?? ''}
-                      style={{ width: 70, textAlign: 'right' }}
-                      onBlur={(e) => e.target.value !== String(p.dealer_rate ?? '') && setDealerRate(p, e.target.value)}
-                    />
-                  ) : (
-                    p.dealer_rate ?? ''
-                  )}
-                </td>
+                {isStaff && <td className="num">{pct(products.data?.rates.get(p.insurance_code))}</td>}
+                {(() => {
+                  const pr = promoOf(p)
+                  return (
+                    <>
+                      <td className="num">
+                        <b>{p.dealer_rate == null ? '' : pct(pr ? pr.total : Number(p.dealer_rate))}</b>
+                      </td>
+                      <td className="num">{pct(p.dealer_rate)}</td>
+                      <td className="num">{pr ? `+${pct(pr.add)}` : ''}</td>
+                      <td style={{ whiteSpace: 'nowrap' }} title={pr ? pr.pol.name : undefined}>
+                        {pr ? (
+                          <>
+                            <span className="badge warn">{p.policy}</span>{' '}
+                            <span className="muted">
+                              {pr.pol.target} · ~{ymd(pr.pol.benefit_until)}
+                            </span>
+                          </>
+                        ) : (
+                          ''
+                        )}
+                      </td>
+                    </>
+                  )
+                })()}
+
                 {isAdmin && (
                   <td>
                     <button className="secondary small" onClick={() => toggleVisible(p)}>
@@ -234,7 +283,7 @@ export default function Products() {
                   </td>
                 )}
                 {isAdmin && (
-                  <td>
+                  <td style={{ whiteSpace: 'nowrap' }}>
                     <button className="secondary small" onClick={() => setEdit(p)}>
                       수정
                     </button>{' '}

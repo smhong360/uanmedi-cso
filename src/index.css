@@ -315,3 +315,17 @@ td.actions button:disabled { opacity: 0.4; cursor: not-allowed; }
 .edit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 14px; }
 .edit-grid > label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted, #667); }
 .edit-grid > label input, .edit-grid > label select { width: 100%; box-sizing: border-box; }
+
+.notice-images { display: flex; flex-direction: column; gap: 10px; margin: 10px 0; }
+.notice-images img { max-width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line2, #e5e7eb); display: block; }
+
+.notice-pop-list { width: 640px; }
+.notice-tabs { display: flex; gap: 4px; padding: 10px 14px 0; border-bottom: 1px solid #eef0f4; flex-wrap: wrap; }
+.notice-tab { background: none; border: none; border-bottom: 3px solid transparent; padding: 8px 10px; font-weight: 600; color: #667; cursor: pointer; border-radius: 0; }
+.notice-tab.on { color: var(--brand); border-bottom-color: var(--brand); }
+.notice-tab-n { display: inline-block; margin-left: 6px; min-width: 18px; padding: 0 5px; border-radius: 9px; background: #eef2ff; color: var(--brand); font-size: 11px; line-height: 18px; text-align: center; }
+.notice-list { list-style: none; margin: 0; padding: 0; }
+.notice-list li + li { border-top: 1px solid #f0f1f4; }
+.notice-list-item { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; background: none; border: none; padding: 12px 4px; text-align: left; cursor: pointer; color: inherit; }
+.notice-list-item:hover { background: #f7f9fc; }
+.notice-list-title { font-weight: 600; }
