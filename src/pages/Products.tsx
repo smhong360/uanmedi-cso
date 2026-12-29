@@ -17,6 +17,8 @@ const GUIDE = [
   '저희 유안메디는 성공적인 영업활동을 위해 개원, 노무 등 프로그램을 제공하고 있습니다. 문의주시면 자료 제공 및 컨설팅 해드리겠습니다. 감사합니다 :-)',
 ]
 const CONTACT = { 문의: '010-2713-6419', 팩스: '031-794-7444' }
+// 품절·입고 공지가 없을 때 보여줄 보령 안내 이미지 (public 폴더)
+const STOCK_IMG = { src: '/stockout_notice.jpg', title: '품절 제품 입고 일정 안내 (보령, 2026.12.29)' }
 const BROCHURE = 'https://drive.google.com/uc?export=download&id=1D6JTn-0rwwFfyKWb1xomLcTY3EFQoBvy'
 
 type StockKey = 'ok' | 'wait' | 'out' | 'unk'
@@ -226,11 +228,9 @@ export default function Products() {
               <a className="plist-dl" href={BROCHURE} target="_blank" rel="noreferrer">
                 브로슈어 다운로드 (PDF)
               </a>
-              {soNotice.data && (
-                <button className="plist-so" onClick={() => setSoOpen(true)}>
-                  품절·입고 일정 안내 보기
-                </button>
-              )}
+              <button className="plist-so" onClick={() => setSoOpen(true)}>
+                품절·입고 일정 안내 보기
+              </button>
             </div>
           </div>
           <div className="plist-read">
@@ -275,6 +275,21 @@ export default function Products() {
         </div>
       </header>
 
+      {soOpen && !soNotice.data && (
+        <div className="cf-modal-bg" onClick={() => setSoOpen(false)}>
+          <div className="notice-pop" style={{ width: 760 }} onClick={(e) => e.stopPropagation()}>
+            <div className="notice-pop-head">
+              <span>{STOCK_IMG.title}</span>
+              <button className="ghost" onClick={() => setSoOpen(false)}>
+                닫기
+              </button>
+            </div>
+            <div className="notice-pop-body">
+              <img src={STOCK_IMG.src} alt={STOCK_IMG.title} style={{ width: '100%', display: 'block' }} />
+            </div>
+          </div>
+        </div>
+      )}
       {soOpen && soNotice.data && (
         <div className="cf-modal-bg" onClick={() => setSoOpen(false)}>
           <div className="notice-pop" style={{ width: 760 }} onClick={(e) => e.stopPropagation()}>
