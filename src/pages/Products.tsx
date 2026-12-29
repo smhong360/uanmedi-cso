@@ -5,6 +5,30 @@ import { useLoad, q, safeKey } from '../lib/data'
 import { parseRateSheet, diffRates, type RateItem, type RateDiff } from '../lib/rateSheet'
 import { downloadBlob } from '../lib/boryungExcel'
 import SettlePolicies, { type Policy } from './SettlePolicies'
+import NoticeImages from '../components/NoticeImages'
+
+// 딜러 제품리스트 페이지와 같은 안내 (나중에 화면에서 고칠 수 있게 옮길 수 있음)
+const GUIDE = [
+  '리스트는 매월 업데이트 됩니다.',
+  '리스트에 없는 제조사는 문의해주세요.',
+  '약품세팅 전, 통계제출 전 꼭! CODE조회 해주세요.',
+  '약품세팅 전 품절, 생산중단 등의 이슈 문의하시면 유안메디에서 확인해드립니다.',
+  '보령 통계 인정 최소금액은 거래처별 월 100,000원입니다 (미만은 소액처로 정산 제외, 신규처는 첫 3개월 예외).',
+  '저희 유안메디는 성공적인 영업활동을 위해 개원, 노무 등 프로그램을 제공하고 있습니다. 문의주시면 자료 제공 및 컨설팅 해드리겠습니다. 감사합니다 :-)',
+]
+const CONTACT = { 문의: '010-2713-6419', 팩스: '031-794-7444' }
+const BROCHURE = 'https://drive.google.com/uc?export=download&id=1D6JTn-0rwwFfyKWb1xomLcTY3EFQoBvy'
+
+type StockKey = 'ok' | 'wait' | 'out' | 'unk'
+function stockOf(t: string | null): [StockKey, string] {
+  const v = (t ?? '').trim()
+  if (/생산\s*중단/.test(v)) return ['out', '생산중단']
+  if (/규격\s*품절/.test(v)) return ['wait', '규격품절']
+  if (/품절/.test(v)) return ['out', '품절']
+  if (/예정/.test(v)) return ['wait', '입고예정']
+  if (/정상/.test(v) || !v) return ['ok', '정상']
+  return ['unk', '확인 필요']
+}
 
 interface Version {
   id: string
@@ -18,7 +42,11 @@ interface Product {
   visible: boolean
   section: string | null
   maker: string | null
+  class1: string | null
   class2: string | null
+  class3: string | null
+  form: string | null
+  pay_type: string | null
   name: string
   ingredient: string | null
   pack: string | null
@@ -33,7 +61,10 @@ export default function Products() {
   const { isStaff, isAdmin } = useAuth()
   const [versionId, setVersionId] = useState('')
   const [search, setSearch] = useState('')
-  const [onlySoldout, setOnlySoldout] = useState(false)
+  const [stockF, setStockF] = useState<'' | StockKey>('')
+  const [cat, setCat] = useState('')
+  const [sec, setSec] = useState('')
+  const [soOpen, setSoOpen] = useState(false)
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
   const [edit, setEdit] = useState<Product | null>(null)
@@ -144,48 +175,153 @@ export default function Products() {
     downloadBlob(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `유안메디_딜러용_요율표_${ver}.xlsx`)
   }
 
-  const list = (products.data?.list ?? []).filter(
+  const all = products.data?.list ?? []
+  const secs = [...new Set(all.map((p) => p.section || '보령'))]
+  const curSec = secs.includes(sec) ? sec : secs[0] ?? ''
+  const inSec = all.filter((p) => (p.section || '보령') === curSec)
+  const cats = [...new Set(inSec.map((p) => p.class1).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b, 'ko'))
+  const nq = search.trim().toLowerCase().replace(/\s+/g, '')
+  const list = inSec.filter(
     (p) =>
-      (!search || p.name.includes(search) || p.insurance_code.includes(search) || (p.ingredient ?? '').toLowerCase().includes(search.toLowerCase())) &&
-      (!onlySoldout || /품절|중단/.test(p.stock ?? '')),
+      (!cat || p.class1 === cat) &&
+      (!stockF || stockOf(p.stock)[0] === stockF) &&
+      (!nq ||
+        [p.name, p.ingredient, p.insurance_code, p.class1, p.class2, p.class3, p.maker]
+          .join('|')
+          .toLowerCase()
+          .replace(/\s+/g, '')
+          .includes(nq)),
   )
+  const nStock = (k: StockKey) => inSec.filter((p) => stockOf(p.stock)[0] === k).length
+  const curVer = versions.data?.find((v) => v.id === versionId)
+  const upd = curVer ? `${curVer.effective_from.slice(0, 4)}. ${curVer.effective_from.slice(5, 7)}.` : ''
+
+  // 품절·입고 안내: 공지 중 '품절·입고' 분류의 최신 글
+  const soNotice = useLoad(async () => {
+    const n = await q<{ id: string; title: string; body: string | null; created_at: string }[]>(
+      supabase.from('notices').select('id, title, body, created_at').eq('category', '품절·입고').is('archived_at', null).order('created_at', { ascending: false }).limit(1),
+    ).catch(() => [])
+    if (!n.length) return null
+    const files = await q<{ id: string; file_name: string; storage_path: string }[]>(
+      supabase.from('notice_files').select('id, file_name, storage_path').eq('notice_id', n[0].id),
+    ).catch(() => [])
+    return { ...n[0], files }
+  }, [])
+  const company = useLoad(() => q<{ name: string; address: string | null }>(supabase.from('company').select('name, address').maybeSingle()).catch(() => null), [])
 
   return (
-    <div>
-      <div className="page-top" style={{ marginBottom: 14 }}>
-        <h1 style={{ margin: 0 }}>제품 · 요율표</h1>
-        <div className="row">
-          {isAdmin && versionId && (
-            <button className="secondary" onClick={syncWithBoryung}>
-              보령 요율과 동일하게 일괄 맞추기
-            </button>
-          )}
-          <button className="secondary" onClick={exportDealerExcel}>
-            딜러용 요율표 엑셀
-          </button>
+    <div className="plist">
+      <header className="plist-top">
+        <div className="plist-head">
+          <div>
+            {upd && <p className="plist-upd">UPDATE : {upd}</p>}
+            <h1>[CSO] 제품리스트</h1>
+            <p className="muted" style={{ margin: 0 }}>
+              품절·입고 일정은 바뀔 수 있으니 처방 전 확인해 주세요.
+            </p>
+            <div className="plist-acts">
+              <button className="plist-dl" onClick={exportDealerExcel}>
+                엑셀 파일 다운로드 (.xlsx)
+              </button>
+              <a className="plist-dl" href={BROCHURE} target="_blank" rel="noreferrer">
+                브로슈어 다운로드 (PDF)
+              </a>
+              {soNotice.data && (
+                <button className="plist-so" onClick={() => setSoOpen(true)}>
+                  품절·입고 일정 안내 보기
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="plist-read">
+            <div>
+              <b>{inSec.length}</b>
+              <span>전체 품목</span>
+            </div>
+            <div className="a">
+              <b>{nStock('wait')}</b>
+              <span>입고예정·규격품절</span>
+            </div>
+            <div className="r">
+              <b>{nStock('out')}</b>
+              <span>품절·생산중단</span>
+            </div>
+          </div>
         </div>
-      </div>
+        <div className="plist-info">
+          <section className="plist-guide">
+            <h2>CSO거래 가이드</h2>
+            <ol>
+              {GUIDE.map((g) => (
+                <li key={g}>{g}</li>
+              ))}
+            </ol>
+          </section>
+          <address className="plist-contact">
+            <b>{company.data?.name?.replace(/주식회사\s*|\(주\)\s*/g, '') || '유안메디'}</b>
+            {company.data?.address && (
+              <div>
+                <span>주소</span>
+                {company.data.address}
+              </div>
+            )}
+            {Object.entries(CONTACT).map(([k, v]) => (
+              <div key={k}>
+                <span>{k}</span>
+                {v}
+              </div>
+            ))}
+          </address>
+        </div>
+      </header>
+
+      {soOpen && soNotice.data && (
+        <div className="cf-modal-bg" onClick={() => setSoOpen(false)}>
+          <div className="notice-pop" style={{ width: 760 }} onClick={(e) => e.stopPropagation()}>
+            <div className="notice-pop-head">
+              <span>{soNotice.data.title}</span>
+              <button className="ghost" onClick={() => setSoOpen(false)}>
+                닫기
+              </button>
+            </div>
+            <div className="notice-pop-body">
+              {soNotice.data.body && <p style={{ whiteSpace: 'pre-wrap', marginTop: 0 }}>{soNotice.data.body}</p>}
+              <NoticeImages files={soNotice.data.files} />
+            </div>
+          </div>
+        </div>
+      )}
+
       {msg && <div className="msg">{msg}</div>}
       {err && <div className="msg error">{err}</div>}
-      <div className="row" style={{ marginBottom: 12 }}>
-        <label className="row">
-          요율표 판
-          <select value={versionId} onChange={(e) => setVersionId(e.target.value)}>
-            {versions.data?.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.version} (처방월 {v.effective_from.slice(0, 7)}부터)
-              </option>
-            ))}
-          </select>
-        </label>
-        <input placeholder="제품명·코드·성분 검색" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <label className="row">
-          <input type="checkbox" checked={onlySoldout} onChange={(e) => setOnlySoldout(e.target.checked)} />
-          품절/중단만 보기
-        </label>
-        <span className="muted">{list.length}개</span>
-      </div>
 
+      {isStaff && (
+        <div className="plist-admin">
+          <label className="row">
+            요율표 판
+            <select value={versionId} onChange={(e) => setVersionId(e.target.value)}>
+              {versions.data?.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.version} (처방월 {v.effective_from.slice(0, 7)}부터)
+                </option>
+              ))}
+            </select>
+          </label>
+          {isAdmin && versionId && (
+            <button className="secondary" onClick={syncWithBoryung}>
+              딜러 요율을 보령 요율로 일괄 맞추기
+            </button>
+          )}
+          <button className="secondary" onClick={() => setShowPolicies(!showPolicies)}>
+            {showPolicies ? '프로모션·소액처 조건 닫기' : '프로모션·소액처 조건 보기/수정'}
+          </button>
+        </div>
+      )}
+      {isStaff && showPolicies && (
+        <div className="card" style={{ marginBottom: 12 }}>
+          <SettlePolicies embedded onChanged={() => void policies.reload()} />
+        </div>
+      )}
       {isAdmin && (
         <RateUpload
           prevVersionId={versions.data?.[0]?.id ?? null}
@@ -196,19 +332,6 @@ export default function Products() {
           }}
           onError={setErr}
         />
-      )}
-
-      {isStaff && (
-        <div style={{ marginBottom: 12 }}>
-          <button className="secondary" onClick={() => setShowPolicies(!showPolicies)}>
-            {showPolicies ? '프로모션·소액처 조건 닫기' : '프로모션·소액처 조건 보기/수정'}
-          </button>
-          {showPolicies && (
-            <div className="card" style={{ marginTop: 8 }}>
-              <SettlePolicies embedded onChanged={() => void policies.reload()} />
-            </div>
-          )}
-        </div>
       )}
 
       {edit && (
@@ -225,83 +348,130 @@ export default function Products() {
         />
       )}
 
+      <div className="plist-bar">
+        {secs.length > 1 && (
+          <div className="plist-chips" style={{ marginBottom: 8 }}>
+            {secs.map((x) => (
+              <button key={x} className={x === curSec ? 'on' : ''} onClick={() => (setSec(x), setCat(''))}>
+                {x}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="plist-filters">
+          <input type="search" placeholder="제품명, 성분, 보험코드 검색" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <select value={cat} onChange={(e) => setCat(e.target.value)}>
+            <option value="">전체 분류</option>
+            {cats.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+          <div className="plist-chips">
+            {(
+              [
+                ['', '전체'],
+                ['ok', '정상'],
+                ['wait', '입고예정'],
+                ['out', '품절·중단'],
+              ] as const
+            ).map(([k, l]) => (
+              <button key={k} className={stockF === k ? 'on' : ''} onClick={() => setStockF(k)}>
+                {l}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+      <p className="muted small" style={{ margin: '10px 0 6px' }}>
+        {list.length}개 품목 표시
+      </p>
+
       <div className="table-wrap">
-        <table>
+        <table className="plist-table">
           <thead>
             <tr>
               <th>제품명</th>
-              <th>성분/함량</th>
               <th>분류</th>
-              <th>포장</th>
-              <th className="num">기준가</th>
-              <th>보험코드</th>
-              <th>재고/입고</th>
-              {isStaff && <th className="num">보령 요율</th>}
+              <th>제형 · 포장</th>
+              <th className="num">기준가(원)</th>
               <th className="num">요율</th>
               <th className="num">기본요율</th>
               <th className="num">프로모션</th>
               <th>프로모션 내용</th>
+              <th>보험코드</th>
+              <th>재고</th>
               {isAdmin && <th>딜러 노출</th>}
               {isAdmin && <th />}
             </tr>
           </thead>
           <tbody>
-            {list.map((p) => (
-              <tr key={p.id} style={!p.visible ? { opacity: 0.5 } : undefined}>
-                <td style={{ whiteSpace: 'nowrap' }}>{p.name}</td>
-                <td className="muted">{p.ingredient}</td>
-                <td style={{ whiteSpace: 'nowrap' }}>{p.class2}</td>
-                <td>{p.pack}</td>
-                <td className="num">{won(p.base_price)}</td>
-                <td>{p.insurance_code}</td>
-                <td className={/품절|중단/.test(p.stock ?? '') ? 'bad' : ''}>{p.stock}</td>
-                {isStaff && <td className="num">{pct(products.data?.rates.get(p.insurance_code))}</td>}
-                {(() => {
-                  const pr = promoOf(p)
-                  return (
-                    <>
-                      <td className="num">
-                        <b>{baseOf(p) == null ? '' : pct(pr ? pr.total : baseOf(p))}</b>
-                      </td>
-                      <td className="num">{pct(baseOf(p))}</td>
-                      <td className="num">{pr ? `+${pct(pr.add)}` : ''}</td>
-                      <td style={{ whiteSpace: 'nowrap' }} title={pr ? pr.pol.name : undefined}>
-                        {pr ? (
-                          <>
-                            <span className="badge warn">{p.policy}</span>{' '}
-                            <span className="muted">
-                              {pr.pol.target} · ~{ymd(pr.pol.benefit_until)}
-                            </span>
-                          </>
-                        ) : (
-                          ''
-                        )}
-                      </td>
-                    </>
-                  )
-                })()}
-
-                {isAdmin && (
+            {list.map((p) => {
+              const pr = promoOf(p)
+              const base = baseOf(p)
+              const [sk, sl] = stockOf(p.stock)
+              const isNew = /신규|도입/.test(p.policy ?? '')
+              return (
+                <tr key={p.id} className={sk === 'out' ? 'off' : ''} style={!p.visible ? { opacity: 0.45 } : undefined}>
                   <td>
-                    <button className="secondary small" onClick={() => toggleVisible(p)}>
-                      {p.visible ? '공개' : '비노출'}
-                    </button>
+                    <b>{p.name}</b>
+                    {isNew && <span className="plist-new">신규</span>}
+                    <span className="plist-sub">{p.ingredient}</span>
+                    {p.dealer_note && <span className="plist-memo">{p.dealer_note}</span>}
                   </td>
-                )}
-                {isAdmin && (
-                  <td style={{ whiteSpace: 'nowrap' }}>
-                    <button className="secondary small" onClick={() => setEdit(p)}>
-                      수정
-                    </button>{' '}
-                    <button className="secondary small" style={{ color: 'var(--bad)' }} onClick={() => removeProduct(p)}>
-                      삭제
-                    </button>
+                  <td>
+                    {p.class1}
+                    <span className="plist-sub">{[p.class2, p.class3].filter(Boolean).join(' · ')}</span>
                   </td>
-                )}
-              </tr>
-            ))}
+                  <td>
+                    {p.form}
+                    <span className="plist-sub">{[p.pack, p.pay_type].filter(Boolean).join(' · ')}</span>
+                  </td>
+                  <td className="num">{won(p.base_price)}</td>
+                  <td className="num">
+                    <b className="plist-rate">{base == null ? '-' : pct(pr ? pr.total : base)}</b>
+                  </td>
+                  <td className="num">{pct(base)}</td>
+                  <td className="num">{pr ? <span className="plist-promo">+{pct(pr.add)}</span> : ''}</td>
+                  <td title={pr ? pr.pol.name : undefined}>
+                    {pr && (
+                      <>
+                        <span className="badge warn">{p.policy}</span>
+                        <span className="plist-sub">
+                          {pr.pol.target} · ~{ymd(pr.pol.benefit_until)}
+                        </span>
+                      </>
+                    )}
+                  </td>
+                  <td className="num" style={{ whiteSpace: 'nowrap' }}>
+                    {p.insurance_code}
+                  </td>
+                  <td>
+                    <span className={`plist-st ${sk}`}>{sl}</span>
+                    {sk !== 'ok' && p.stock && p.stock !== sl && <span className="plist-sub">{p.stock}</span>}
+                  </td>
+                  {isAdmin && (
+                    <td>
+                      <button className="secondary small" onClick={() => toggleVisible(p)}>
+                        {p.visible ? '공개' : '비노출'}
+                      </button>
+                    </td>
+                  )}
+                  {isAdmin && (
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      <button className="secondary small" onClick={() => setEdit(p)}>
+                        수정
+                      </button>{' '}
+                      <button className="secondary small" style={{ color: 'var(--bad)' }} onClick={() => removeProduct(p)}>
+                        삭제
+                      </button>
+                    </td>
+                  )}
+                </tr>
+              )
+            })}
           </tbody>
         </table>
+        {!list.length && <p className="muted" style={{ textAlign: 'center', padding: 30 }}>조건에 맞는 제품이 없습니다.</p>}
       </div>
     </div>
   )
