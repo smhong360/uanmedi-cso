@@ -45,6 +45,18 @@ export default function Products() {
     if (!versionId && versions.data?.length) setVersionId(versions.data[0].id)
   }, [versions.data, versionId])
 
+  const products = useLoad(async () => {
+    if (!versionId) return { list: [] as Product[], rates: new Map<string, number>() }
+    const list = await q<Product[]>(supabase.from('products').select('*').eq('rate_version_id', versionId).is('archived_at', null).order('name'))
+    const rates = new Map<string, number>()
+    // 보령 요율 (딜러 요율이 비면 이 값으로 정산)
+    const r = await q<{ insurance_code: string; boryung_rate: number }[]>(
+      supabase.from('product_rates_internal').select('insurance_code, boryung_rate').eq('rate_version_id', versionId),
+    ).catch(() => [])
+    r.forEach((x) => rates.set(x.insurance_code, Number(x.boryung_rate)))
+    return { list, rates }
+  }, [versionId])
+
   // 프로모션 조건 (요율·기간만, 보령 기본요율은 들어 있지 않음). 읽을 수 없으면 빈 목록
   const policies = useLoad(
     () =>
@@ -53,32 +65,26 @@ export default function Products() {
       ),
     [],
   )
-  /** 품목의 프로모션: 기본요율 = 딜러 요율. 고정 → 정책 요율 - 기본, 가산 → 정책 값 */
+  /** 기본요율 = 딜러 요율, 비어 있으면 보령 요율 (정산과 같은 규칙) */
+  function baseOf(p: Product): number | null {
+    if (p.dealer_rate != null) return Number(p.dealer_rate)
+    return products.data?.rates.get(p.insurance_code) ?? null
+  }
+  /** 품목의 프로모션: 고정 → 정책 요율 - 기본, 가산 → 정책 값 */
   function promoOf(p: Product) {
+    const base = baseOf(p)
     const pol = (policies.data ?? []).find(
       (x) => (x.product_tag && x.product_tag === p.policy) || (x.product_codes ?? []).includes(p.insurance_code),
     )
-    if (!pol || !pol.apply_dealer || p.dealer_rate == null) return null
-    const add = pol.rate_kind === '고정' ? pol.rate_value - Number(p.dealer_rate) : pol.rate_value
+    if (!pol || !pol.apply_dealer || base == null) return null
+    const add = pol.rate_kind === '고정' ? pol.rate_value - base : pol.rate_value
     if (add <= 0) return null
-    return { add, total: Number(p.dealer_rate) + add, pol }
+    return { add, total: base + add, pol }
   }
   const pct = (v: number | null | undefined) => (v == null ? '' : `${Math.round(v * 100) / 100}%`)
   const ymd = (d: string) => d.slice(0, 7).replace('-', '.')
   const [showPolicies, setShowPolicies] = useState(false)
 
-  const products = useLoad(async () => {
-    if (!versionId) return { list: [] as Product[], rates: new Map<string, number>() }
-    const list = await q<Product[]>(supabase.from('products').select('*').eq('rate_version_id', versionId).is('archived_at', null).order('name'))
-    const rates = new Map<string, number>()
-    if (isStaff) {
-      const r = await q<{ insurance_code: string; boryung_rate: number }[]>(
-        supabase.from('product_rates_internal').select('insurance_code, boryung_rate').eq('rate_version_id', versionId),
-      )
-      r.forEach((x) => rates.set(x.insurance_code, x.boryung_rate))
-    }
-    return { list, rates }
-  }, [versionId, isStaff])
 
   async function toggleVisible(p: Product) {
     const { error } = await supabase.from('products').update({ visible: !p.visible }).eq('id', p.id)
@@ -126,8 +132,8 @@ export default function Products() {
           p.base_price ?? '',
           p.insurance_code,
           p.stock ?? '',
-          p.dealer_rate == null ? '' : promoOf(p)?.total ?? Number(p.dealer_rate),
-          p.dealer_rate ?? '',
+          baseOf(p) == null ? '' : promoOf(p)?.total ?? baseOf(p),
+          baseOf(p) ?? '',
           promoOf(p)?.add ?? '',
           promoOf(p) ? p.policy ?? '' : '',
           p.dealer_note ?? '',
@@ -230,7 +236,7 @@ export default function Products() {
               <th className="num">기준가</th>
               <th>보험코드</th>
               <th>재고/입고</th>
-              {isStaff && <th className="num">보령 요율 · 내부</th>}
+              {isStaff && <th className="num">보령 요율</th>}
               <th className="num">요율</th>
               <th className="num">기본요율</th>
               <th className="num">프로모션</th>
@@ -255,9 +261,9 @@ export default function Products() {
                   return (
                     <>
                       <td className="num">
-                        <b>{p.dealer_rate == null ? '' : pct(pr ? pr.total : Number(p.dealer_rate))}</b>
+                        <b>{baseOf(p) == null ? '' : pct(pr ? pr.total : baseOf(p))}</b>
                       </td>
-                      <td className="num">{pct(p.dealer_rate)}</td>
+                      <td className="num">{pct(baseOf(p))}</td>
                       <td className="num">{pr ? `+${pct(pr.add)}` : ''}</td>
                       <td style={{ whiteSpace: 'nowrap' }} title={pr ? pr.pol.name : undefined}>
                         {pr ? (
@@ -536,7 +542,7 @@ function ProductEditor({
           <input value={f.dealer_rate} inputMode="decimal" onChange={(e) => setF({ ...f, dealer_rate: e.target.value })} />
         </label>
         <label>
-          보령 요율(%) · 내부
+          보령 요율(%)
           <input value={f.boryung_rate} inputMode="decimal" onChange={(e) => setF({ ...f, boryung_rate: e.target.value })} />
         </label>
       </div>

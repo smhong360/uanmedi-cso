@@ -35,7 +35,7 @@ interface NoticeRead {
 }
 
 export const AUD: Record<Notice['audience'], string> = { all: '전체', dealer: '딜러만', internal: '내부만' }
-const CATS = ['일정 공지', '품절·입고', '프로모션', '신규거래 가이드', '보령 정책', '요율·품목 변경', '자료실·양식', '공지'] as const
+const CATS = ['공지', '보령 정책', '품절·입고', '요율·품목 변경', '자료실·양식'] as const
 const today = () => {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -86,7 +86,7 @@ export default function Notices() {
       title: edit.title.trim(),
       body: edit.body ?? '',
       audience: edit.audience ?? 'all',
-      category: edit.category ?? '일정 공지',
+      category: edit.category ?? '공지',
       pinned: edit.pinned ?? false,
       target_partner_ids: edit.target_partner_ids ?? [],
       start_on: edit.start_on ?? today(),
@@ -182,7 +182,7 @@ export default function Notices() {
         {isStaff && !edit && (
           <div className="row">
             <button className="secondary" onClick={draftSoldoutNotice}>품절·입고 안내 초안</button>
-            <button onClick={() => setEdit({ audience: 'all', category: '일정 공지', pinned: false, target_partner_ids: [], start_on: today(), popup: true, body: '' })}>
+            <button onClick={() => setEdit({ audience: 'all', category: '공지', pinned: false, target_partner_ids: [], start_on: today(), popup: true, body: '' })}>
               + 공지·자료 올리기
             </button>
           </div>
@@ -199,8 +199,8 @@ export default function Notices() {
               <input value={edit.title ?? ''} onChange={(e) => setEdit({ ...edit, title: e.target.value })} />
             </div>
             <label>카테고리</label>
-            <select value={edit.category ?? '일정 공지'} onChange={(e) => setEdit({ ...edit, category: e.target.value as Notice['category'] })}>
-              {CATS.filter((c) => c !== '공지').map((c) => <option key={c}>{c}</option>)}
+            <select value={edit.category ?? '공지'} onChange={(e) => setEdit({ ...edit, category: e.target.value as Notice['category'] })}>
+              {CATS.map((c) => <option key={c}>{c}</option>)}
             </select>
             <label>대상</label>
             <select value={edit.audience} onChange={(e) => setEdit({ ...edit, audience: e.target.value as Notice['audience'] })}>
