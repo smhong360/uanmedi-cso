@@ -79,7 +79,6 @@ const MENU: { group: string; items: MenuItem[] }[] = [
     items: [
       { to: '/settlements', icon: Receipt, label: '정산서', show: 'internal' },
       { to: '/settlements', icon: Receipt, label: '내 정산서·계산서', show: 'dealer' },
-      { to: '/settle-policies', icon: Receipt, label: '정산 정책 (소액처·프로모션)', show: 'internal' },
       { to: '/margin', icon: TrendingUp, label: '마진·손익 대시보드', show: 'admin' },
       { to: '/shares', icon: Share2, label: '외부 공유·임시링크', show: 'internal' },
     ],

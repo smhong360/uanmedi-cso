@@ -4,7 +4,7 @@ import { supabase, errText, won } from '../lib/supabase'
 import { useLoad, q } from '../lib/data'
 import RecordTable, { type Col } from '../components/RecordTable'
 
-interface Policy {
+export interface Policy {
   id?: string
   name: string
   active: boolean
@@ -51,7 +51,7 @@ function minText(p: Policy) {
 }
 
 /** 정산 정책: 소액처 기준 + 프로모션 정책 표. 정산서 만들기(다시 만들기) 때 적용된다. */
-export default function SettlePolicies() {
+export default function SettlePolicies({ embedded = false, onChanged }: { embedded?: boolean; onChanged?: () => void } = {}) {
   const { isAdmin } = useAuth()
   const [msg, setMsg] = useState('')
   const data = useLoad(async () => {
@@ -79,7 +79,7 @@ export default function SettlePolicies() {
 
   return (
     <div>
-      <h1>정산 정책</h1>
+      {!embedded && <h1>정산 정책</h1>}
       <p className="muted">
         정산서를 만들 때(다시 만들기 포함) 아래 규칙이 자동으로 적용돼요. 신규 거래처 여부는 거래처 관리의 '처방시작월'로,
         신규 품목 여부는 그 거래처가 그 품목을 처음 처방한 달로 판단해요. 확정된 정산서는 바뀌지 않아요.
@@ -108,7 +108,7 @@ export default function SettlePolicies() {
         </div>
       </div>
 
-      <h2>프로모션 정책</h2>
+      <h2 style={{ fontSize: 16 }}>프로모션 정책</h2>
       <RecordTable<Policy>
         cols={COLS}
         rows={data.data?.policies ?? []}
@@ -124,6 +124,7 @@ export default function SettlePolicies() {
           if (r.error) return errText(r.error)
           setMsg('정책을 저장했습니다. 작성중인 정산서는 [다시 만들기]를 누르면 반영돼요.')
           await data.reload()
+          onChanged?.()
           return null
         }}
         onArchive={async (row) => {
