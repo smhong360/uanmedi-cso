@@ -46,7 +46,7 @@ export default function Products() {
 
   const products = useLoad(async () => {
     if (!versionId) return { list: [] as Product[], rates: new Map<string, number>() }
-    const list = await q<Product[]>(supabase.from('products').select('*').eq('rate_version_id', versionId).order('name'))
+    const list = await q<Product[]>(supabase.from('products').select('*').eq('rate_version_id', versionId).is('archived_at', null).order('name'))
     const rates = new Map<string, number>()
     if (isStaff) {
       const r = await q<{ insurance_code: string; boryung_rate: number }[]>(
@@ -68,6 +68,16 @@ export default function Products() {
     if (error) setErr(errText(error))
     else {
       setMsg(`${p.name} 딜러 노출을 '${!p.visible ? '공개' : '비노출'}'로 바꿨습니다.`)
+      void products.reload()
+    }
+  }
+
+  async function removeProduct(p: Product) {
+    if (!window.confirm(`${p.name}을(를) 이 요율표에서 삭제할까요?`)) return
+    const { error } = await supabase.from('products').update({ archived_at: new Date().toISOString() }).eq('id', p.id)
+    if (error) setErr(errText(error))
+    else {
+      setMsg(`${p.name}을(를) 삭제했습니다.`)
       void products.reload()
     }
   }
@@ -227,6 +237,9 @@ export default function Products() {
                   <td>
                     <button className="secondary small" onClick={() => setEdit(p)}>
                       수정
+                    </button>{' '}
+                    <button className="secondary small" style={{ color: 'var(--bad)' }} onClick={() => removeProduct(p)}>
+                      삭제
                     </button>
                   </td>
                 )}

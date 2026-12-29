@@ -3,7 +3,7 @@ import { useAuth } from '../lib/auth'
 import { supabase, errText } from '../lib/supabase'
 import { useLoad, q, loadPartners, safeKey } from '../lib/data'
 
-export const RESULTS = ['검토중', '거래가능', '거래가능(일부 품목 불가)', '중복처-EDI 제출처 우선', '불가'] as const
+export const RESULTS = ['문의중', '검토중', '거래가능', '거래가능(일부 품목 불가)', '중복처-EDI 제출처 우선', '불가'] as const
 const SOURCES = ['보령 파일', '카톡', '전화', '기타'] as const
 
 export interface Reply {

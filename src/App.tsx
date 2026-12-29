@@ -22,6 +22,7 @@ import StatManage from './pages/StatManage'
 import Notices from './pages/Notices'
 import NoticePopup from './components/NoticePopup'
 import Audit from './pages/Audit'
+import SettlePolicies from './pages/SettlePolicies'
 import Filtering from './pages/Filtering'
 import Boryung from './pages/Boryung'
 import MySubmitted from './pages/MySubmitted'
@@ -78,6 +79,7 @@ const MENU: { group: string; items: MenuItem[] }[] = [
     items: [
       { to: '/settlements', icon: Receipt, label: '정산서', show: 'internal' },
       { to: '/settlements', icon: Receipt, label: '내 정산서·계산서', show: 'dealer' },
+      { to: '/settle-policies', icon: Receipt, label: '정산 정책 (소액처·프로모션)', show: 'internal' },
       { to: '/margin', icon: TrendingUp, label: '마진·손익 대시보드', show: 'admin' },
       { to: '/shares', icon: Share2, label: '외부 공유·임시링크', show: 'internal' },
     ],
@@ -221,6 +223,7 @@ export default function App() {
           {auth.isAdmin && <Route path="/margin" element={<MarginDashboard />} />}
           {auth.isAdmin && <Route path="/users" element={<Users />} />}
           {auth.isAdmin && <Route path="/audit" element={<Audit />} />}
+          {!auth.isDealer && <Route path="/settle-policies" element={<SettlePolicies />} />}
           <Route path="/set-password" element={<SetPassword />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

@@ -46,6 +46,7 @@ const TABLE_LABEL: Record<string, string> = {
   monthly_checklist: '월별 체크리스트',
   internal_issues: '내부 이슈',
   share_links: '임시 공유링크',
+  settle_policies: '정산 정책',
 }
 
 function changes(l: Log): string {
@@ -68,6 +69,8 @@ const TRASH: [string, string, string][] = [
   ['stat_rows', 'product_name', '통계 줄'],
   ['internal_issues', 'title', '내부 이슈'],
   ['boryung_submissions', 'note', '보령 제출'],
+  ['products', 'name', '제품'],
+  ['settle_policies', 'name', '정산 정책'],
 ]
 interface Trashed {
   table: string
