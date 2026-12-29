@@ -2,6 +2,10 @@
 name: DB 점검
 on:
   workflow_dispatch:
+    inputs:
+      script:
+        description: scripts 폴더의 점검 SQL
+        default: check_rates.sql
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -12,4 +16,4 @@ jobs:
           DB: ${{ secrets.SUPABASE_DB_URL }}
         run: |
           sudo apt-get install -y -qq postgresql-client >/dev/null
-          PGOPTIONS='-c default_transaction_read_only=on' psql "$DB" -v ON_ERROR_STOP=1 -f scripts/check_rates.sql
+          PGOPTIONS='-c default_transaction_read_only=on' psql "$DB" -v ON_ERROR_STOP=1 -f "scripts/${{ inputs.script || 'check_rates.sql' }}"
